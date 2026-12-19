@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>全球信息雷达 · Global Info Radar</title>
+  <meta name="description" content="全球信息雷达私人每日电子报、往期期号归档、全库跨期事件检索与来源透明审计站点。" />
+  <meta name="robots" content="noindex, nofollow, noarchive" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="reading-progress-wrap no-print" id="readingProgressWrap" aria-hidden="true">
+    <div class="reading-progress-bar" id="readingProgressBar"></div>
+  </div>
+  <div class="shell">
+    <!-- Broadsheet Masthead -->
+    <header class="masthead" id="masthead">
+      <div class="masthead-top">
+        <div class="masthead-dateline mono">
+          <span class="brand-kicker">GLOBAL INFO RADAR</span>
+          <span class="dot-sep">·</span>
+          <span id="mastheadIssueLabel">每日电子报</span>
+          <span class="dot-sep">·</span>
+          <span id="mastheadDate">—</span>
+        </div>
+        <div class="masthead-controls no-print">
+          <span id="liveStatusBadge" class="badge badge-live hidden" title="已连接本地 AI 小报服务"><span class="live-dot" aria-hidden="true">●</span> 本地服务在线</span>
+          <span id="mastheadHealth" class="badge badge-ok">● 巡检正常</span>
+          <button id="searchTriggerBtn" type="button" class="btn btn-search" aria-label="打开全局快捷检索（Ctrl+K 或 /）">
+            <span>检索</span><kbd class="kbd mono">⌘K</kbd>
+          </button>
+          <button id="refreshDataBtn" type="button" class="btn hidden" aria-label="重建并刷新站点数据">刷新数据</button>
+          <a id="openAppBtn" class="btn btn-live-link hidden" href="/app">AI 编报指挥台</a>
+          <button id="shareEditionBtn" type="button" class="btn btn-share" aria-label="生成当前期号的分享文件">生成分享文件</button>
+          <div class="font-scale-group" id="fontScaleGroup" role="group" aria-label="正文字号调节">
+            <button type="button" class="font-scale-btn active" data-font-scale="md" title="标准报刊字号" aria-pressed="true">标准</button>
+            <button type="button" class="font-scale-btn" data-font-scale="lg" title="舒适阅读字号" aria-pressed="false">舒适</button>
+            <button type="button" class="font-scale-btn" data-font-scale="xl" title="大字深读模式" aria-pressed="false">大字</button>
+          </div>
+          <button id="themeToggleBtn" type="button" class="btn" aria-label="切换浅色或深色主题">夜间阅读</button>
+          <button id="printBtn" type="button" class="btn">打印 / PDF</button>
+        </div>
+      </div>
+
+      <div class="masthead-double-rule" aria-hidden="true"></div>
+
+      <div class="masthead-hero">
+        <div class="masthead-title-wrap">
+          <h1 class="masthead-title serif">全球信息雷达</h1>
+          <p class="masthead-sub" id="mastheadSubtitle">
+            跨地区、多语种事实核验与每日只读出刊 · 私人电子报门户
+          </p>
+        </div>
+        <div class="masthead-metrics" id="mastheadMetrics" aria-label="站点核心指标"></div>
+      </div>
+    </header>
+
+    <!-- Primary Navigation -->
+    <nav class="primary-nav no-print" aria-label="主导航">
+      <div class="nav-tabs" role="tablist">
+        <button type="button" role="tab" class="nav-tab active" data-view="edition" id="tab-edition">今日日报</button>
+        <button type="button" role="tab" class="nav-tab" data-view="issues" id="tab-issues">往期期号</button>
+        <button type="button" role="tab" class="nav-tab" data-view="archive" id="tab-archive">全库雷达</button>
+        <button type="button" role="tab" class="nav-tab" data-view="analytics" id="tab-analytics">态势图谱</button>
+        <button type="button" role="tab" class="nav-tab" data-view="audit" id="tab-audit">透明审计</button>
+      </div>
+      <div class="edition-picker-wrap">
+        <button type="button" class="btn btn-sm edition-step-btn" id="prevEditionBtn" title="阅读上一期（快捷键 [）" aria-label="阅读上一期">‹ 上一期</button>
+        <label for="editionSelect" class="sr-only">当前期号</label>
+        <select id="editionSelect" class="select-control mono" aria-label="选择日报期号"></select>
+        <button type="button" class="btn btn-sm edition-step-btn" id="nextEditionBtn" title="阅读下一期（快捷键 ]）" aria-label="阅读下一期">下一期 ›</button>
+      </div>
+    </nav>
+
+    <!-- Dynamic App Mount -->
+    <main class="main-content" id="appMain" aria-live="polite"></main>
+
+    <!-- Footer -->
+    <footer class="site-footer">
+      <span>全球信息雷达 · 私人静态电子报（严格只读出刊，不构成任何投资建议，禁止搜索引擎索引）</span>
+      <span class="mono" id="footerBuildInfo">—</span>
+    </footer>
+  </div>
+
+  <!-- Event Detail Slide-Over Drawer -->
+  <div class="drawer-backdrop no-print" id="eventDrawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+    <div class="drawer-panel">
+      <div class="drawer-head">
+        <div class="meta-left">
+          <span class="id-tag mono" id="drawerEventId">—</span>
+          <span id="drawerEvidenceBadge"></span>
+        </div>
+        <div class="meta-right">
+          <div class="drawer-stepper" id="drawerStepper" aria-label="事件上下篇切换">
+            <button type="button" class="btn btn-sm" id="drawerPrevBtn" title="上一条事件（快捷键 ←）" aria-label="上一条事件">‹</button>
+            <span class="drawer-step-pos mono" id="drawerStepPos">—</span>
+            <button type="button" class="btn btn-sm" id="drawerNextBtn" title="下一条事件（快捷键 →）" aria-label="下一条事件">›</button>
+          </div>
+          <button type="button" class="btn bookmark-drawer-btn" id="drawerBookmarkBtn" aria-pressed="false" title="加入稍后阅读收藏">☆ 收藏</button>
+          <button type="button" class="btn" id="drawerCloseBtn" aria-label="关闭事件档案">关闭 ✕</button>
+        </div>
+      </div>
+      <div class="drawer-body" id="drawerBody"></div>
+    </div>
+  </div>
+
+  <!-- Global Quick Search Palette (Ctrl+K / /) -->
+  <div class="search-backdrop no-print" id="searchModal" role="dialog" aria-modal="true" aria-label="全局快捷检索">
+    <div class="search-dialog">
+      <div class="search-input-bar">
+        <span class="search-icon" aria-hidden="true">⌕</span>
+        <input
+          id="searchModalInput"
+          type="search"
+          class="search-modal-input"
+          placeholder="全局检索：日报期号、事件标题/事实/地区/ID、来源媒体或域名…"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <button type="button" class="btn btn-sm" id="searchModalCloseBtn" aria-label="关闭检索弹窗">Esc</button>
+      </div>
+      <div class="search-results" id="searchModalResults" role="listbox"></div>
+      <div class="search-footer">
+        <span class="search-hints"><kbd class="kbd mono">↑↓</kbd> 选择 · <kbd class="kbd mono">Enter</kbd> 打开 · <kbd class="kbd mono">Esc</kbd> 关闭</span>
+        <span class="mono" id="searchResultCount">—</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Share Edition Export Modal -->
+  <div class="share-backdrop no-print" id="shareModal" role="dialog" aria-modal="true" aria-labelledby="shareModalTitle">
+    <div class="share-dialog">
+      <div class="share-head">
+        <div class="share-head-title-wrap">
+          <span class="brand-kicker mono">SHAREABLE EDITION</span>
+          <h2 class="share-title serif" id="shareModalTitle">生成分享文件</h2>
+        </div>
+        <button type="button" class="btn btn-sm" id="shareModalCloseBtn" aria-label="关闭分享弹窗">✕</button>
+      </div>
+
+      <div class="share-body">
+        <!-- Target Edition Selector & Summary -->
+        <div class="share-field">
+          <label class="share-label" for="shareEditionSelect">目标期号</label>
+          <select id="shareEditionSelect" class="select-control mono share-select" aria-label="选择要分享的日报期号"></select>
+          <div class="share-edition-summary mono" id="shareEditionSummary">—</div>
+        </div>
+
+        <!-- Export Options -->
+        <div class="share-options-grid">
+          <label class="share-check">
+            <input type="checkbox" id="shareIncludeE" />
+            <span>包含「E. 覆盖与限制与来源说明」（含运维/盲区披露）</span>
+          </label>
+          <label class="share-check">
+            <input type="checkbox" id="shareHideIds" checked />
+            <span>隐藏内部事件编号（EVT-...）</span>
+          </label>
+        </div>
+
+        <div class="share-field share-field-inline">
+          <label class="share-label" for="shareTheme">默认打开主题</label>
+          <select id="shareTheme" class="select-control" aria-label="选择导出电子报默认打开主题">
+            <option value="light" selected>浅色纸面 (light)</option>
+            <option value="dark">夜间深色 (dark)</option>
+          </select>
+        </div>
+
+        <div class="share-field">
+          <div class="share-label-row">
+            <label class="share-label" for="shareCustomNote">给朋友的一句话寄语（选填，将展示在头版编者按位置）</label>
+            <span class="share-note-counter mono" id="shareNoteCounter">0 / 600</span>
+          </div>
+          <textarea
+            id="shareCustomNote"
+            class="input-control share-textarea"
+            rows="2"
+            maxlength="600"
+            placeholder="例如：周末推荐阅读！这几条国际与科技观察很有意思。"
+          ></textarea>
+        </div>
+
+        <!-- Privacy Hygiene Notice -->
+        <div class="share-hygiene-note">
+          离线分享版完全零外链、零本地服务地址、自动添加 <code>noindex</code>，可直接发给朋友双击打开阅读。
+        </div>
+
+        <!-- Primary Client-Side Export Actions -->
+        <div class="share-actions">
+          <button type="button" class="btn btn-primary share-btn-main" id="shareDownloadHtmlBtn">
+            📥 下载独立 HTML 电子报
+          </button>
+          <div class="share-actions-sub">
+            <button type="button" class="btn share-btn-secondary" id="shareDownloadMdBtn">
+              📄 下载 Markdown 文件
+            </button>
+            <button type="button" class="btn share-btn-secondary" id="shareCopyWechatBtn">
+              📋 复制微信 / 群聊速览
+            </button>
+          </div>
+        </div>
+
+        <!-- Local Server Live Enhancement (hidden offline!) -->
+        <div class="share-live-block hidden" id="shareLiveBlock">
+          <div class="share-live-head">
+            <span class="badge badge-live"><span class="live-dot" aria-hidden="true">●</span> 本地服务增强</span>
+            <span class="share-live-hint">直接落盘至本地 Y 盘 <code>exports/</code> 目录</span>
+          </div>
+          <div class="share-live-actions">
+            <button type="button" class="btn btn-live-link" id="shareSaveServerBtn">
+              💾 保存到 Y 盘 exports/
+            </button>
+            <button type="button" class="btn" id="shareSaveServerMdBtn">
+              💾 保存 MD 版
+            </button>
+          </div>
+          <div class="share-server-result hidden" id="shareServerResult">
+            <div class="share-result-meta">
+              <strong id="shareResultTitle">已保存</strong>
+              <span class="mono" id="shareResultSize"></span>
+            </div>
+            <div class="share-result-path-row">
+              <code class="share-result-path mono" id="shareResultPath"></code>
+            </div>
+            <div class="share-result-btns">
+              <button type="button" class="btn btn-sm" id="shareCopyPathBtn">复制路径</button>
+              <a class="btn btn-sm btn-live-link" id="shareServerDownloadLink" href="#" download>下载附件 ↗</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Back to Top Floating Action -->
+  <button type="button" class="back-to-top-btn no-print hidden" id="backToTopBtn" aria-label="回到页面顶部" title="回到头版顶部">
+    <span aria-hidden="true">↑</span><span>顶部</span>
+  </button>
+
+  <!-- Toast Stack -->
+  <div class="toast-stack no-print" id="toastStack" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="./data/site_data.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

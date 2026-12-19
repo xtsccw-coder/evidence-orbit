@@ -1,0 +1,603 @@
+{
+  "schema_version": "1.0",
+  "modules": [
+    {
+      "id": "ai_frontier",
+      "name": "AI 前沿动态",
+      "short_name": "AI 前沿",
+      "icon": "🤖",
+      "accent": "#4338ca",
+      "description": "追踪御三家（OpenAI / Anthropic / Google DeepMind）、国产模型（MiniMax M4 / DeepSeek / Qwen / GLM / Kimi / 豆包）与开源推理生态一手动态",
+      "allow_tabloid_bridge": true,
+      "disclaimer": "",
+      "subtopics": [
+        { "id": "big3", "label": "御三家（OAI/Claude/Gemini）" },
+        { "id": "domestic", "label": "国产模型（MiniMax/DS/Qwen/GLM）" },
+        { "id": "opensource", "label": "开源权重与推理框架" },
+        { "id": "industry", "label": "行业快讯与前沿论文" }
+      ],
+      "focus_presets": [
+        {
+          "label": "国产大模型最新动态（MiniMax M4/DS/Qwen/GLM）",
+          "query": "重点检索并核验最近 7 天国产大模型最新发布与更新：MiniMax（如 M4 系列及多模态/Agent 进展）、DeepSeek、通义千问 Qwen、智谱 GLM、月之暗面 Kimi、字节豆包 Seed、阶跃星辰等一手官网公告、模型参数、定价与真实评测。"
+        },
+        {
+          "label": "御三家本周大动作（OpenAI / Anthropic / Google）",
+          "query": "重点汇总 OpenAI、Anthropic（Claude 系列与 Claude Code）及 Google DeepMind（Gemini 系列与工具链）最近 7 天的新模型、API 更新、产品发布与定价变动，必须锚定官方博客或一手新闻稿。"
+        },
+        {
+          "label": "热门开源权重与本地部署生态",
+          "query": "梳理最近 7 天 Hugging Face 热门开源模型权重、vLLM / llama.cpp / Ollama 重要版本更新及显存占用/推理速度实测，适合本地玩家与开发者直接落地。"
+        },
+        {
+          "label": "AI 前沿全维度速报",
+          "query": "综合御三家、国产头部模型与开源社区最近 7 天最值得关注的 6–8 条硬核进展，区分官方实锤发布与社区传闻。"
+        }
+      ]
+    },
+    {
+      "id": "bio_oncology",
+      "name": "生物医学期刊 · 癌症与放疗",
+      "short_name": "癌症与放疗期刊",
+      "icon": "🧬",
+      "accent": "#be123c",
+      "description": "聚焦放射治疗（红皮 IJROBP / 绿皮 / PRO / FLASH / 质子重离子 / MR-Linac / 放免联合）与顶刊肿瘤临床及基础研究最新文献",
+      "allow_tabloid_bridge": false,
+      "disclaimer": "学术声明：本模块仅追踪公开同行评审期刊与预印本科研进展，清晰标注研究阶段与阅读深度，不构成任何个体临床诊疗或用药建议。",
+      "subtopics": [
+        { "id": "radiotherapy", "label": "放疗核心期刊（红皮/绿皮/PRO）" },
+        { "id": "rt_tech", "label": "前沿放疗技术（FLASH/质子/SBRT/放免）" },
+        { "id": "top_oncology", "label": "顶刊肿瘤（Lancet/JCO/Nature/Cell）" },
+        { "id": "preprints", "label": "预印本（bioRxiv/medRxiv）" }
+      ],
+      "focus_presets": [
+        {
+          "label": "放疗顶刊（红皮/绿皮/PRO）最新精选精译",
+          "query": "从 IJROBP（红皮）、Radiotherapy and Oncology（绿皮）、PRO 及 Advances in Radiation Oncology 最新期中精选 6–8 篇最具临床或物理剂量学价值的放疗论文，给出中文标题精译、研究设计/分期、核心终点数据与临床意义。"
+        },
+        {
+          "label": "FLASH / 质子重离子 / MR-Linac / 放免联合前沿",
+          "query": "聚焦 FLASH 超高剂量率放疗、质子/碳离子重离子治疗、MR-Linac 在线自适应放疗、SBRT 及放疗联合免疫/ADC 治疗的最新 PubMed 文献与医学物理进展，明确标注临床前 vs 临床试验阶段。"
+        },
+        {
+          "label": "顶刊肿瘤临床重磅（Lancet Oncol / JCO / NEJM / Nature）",
+          "query": "汇总 Lancet Oncology、JCO、Nature Cancer、Cancer Cell 及 PubMed 顶刊最新癌症突破（重点筛选涉及实体瘤多学科综合治疗、放化疗/免疫联合、生物标志物与耐药机制的研究）。"
+        },
+        {
+          "label": "肿瘤预印本前沿速览（bioRxiv / medRxiv）",
+          "query": "从 bioRxiv Cancer Biology 与 medRxiv Oncology 最新预印本中挑选 5–6 篇高价值新方法/新机制研究，并显式标注「未经同行评审预印本」。"
+        }
+      ]
+    },
+    {
+      "id": "pc_hardware",
+      "name": "电脑硬件与 DIY 资讯",
+      "short_name": "电脑硬件",
+      "icon": "🖥️",
+      "accent": "#0369a1",
+      "description": "追踪显卡 GPU、处理器 CPU、主板内存、PCIe SSD、散热电源、微架构深度评测与 AI 算力硬件最新一手消息",
+      "allow_tabloid_bridge": true,
+      "disclaimer": "",
+      "subtopics": [
+        { "id": "gpu", "label": "显卡与显示（NV/AMD/驱动）" },
+        { "id": "cpu_mobo", "label": "CPU 与主板平台" },
+        { "id": "storage_mem", "label": "内存 / SSD / 存储" },
+        { "id": "reviews_cooling", "label": "深度评测 / 架构 / 散热笔电" },
+        { "id": "ai_silicon", "label": "AI 算力卡与芯片工业" }
+      ],
+      "focus_presets": [
+        {
+          "label": "显卡与驱动最新动态（NVIDIA / AMD / Intel）",
+          "query": "梳理最近 7 天 RTX / Radeon / Arc 显卡新品、定价行情、实测跑分、散热供电拆解及重要驱动更新（包含游戏性能与本地 AI 算力表现）。"
+        },
+        {
+          "label": "CPU、主板与微架构深度评测",
+          "query": "汇总 AMD Ryzen / Threadripper、Intel Core Ultra、高通/苹果桌面与移动芯片及主板 BIOS 的最新测试与 Chips and Cheese / Phoronix 级深度架构解读。"
+        },
+        {
+          "label": "内存、PCIe SSD、显示器与 DIY 避坑",
+          "query": "汇总 DDR5 内存、PCIe 4.0/5.0 固态硬盘、OLED/双模高刷显示器、电源散热与 NAS 硬件新品及实测避坑信息。"
+        },
+        {
+          "label": "电脑硬件全维度周报",
+          "query": "精选最近 7 天电脑硬件与 DIY 领域最具含金量的 6–8 条发布、实测与行业变动，严格区分官方实测规格与爆料传闻。"
+        }
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "id": "ai_openai_news",
+      "module": "ai_frontier",
+      "name": "OpenAI Official News",
+      "subtopic": "big3",
+      "mode": "rss",
+      "url": "https://openai.com/news/rss.xml",
+      "weight": 1.35,
+      "enabled": true,
+      "note": "OpenAI 官方新闻与模型发布 RSS"
+    },
+    {
+      "id": "ai_anthropic_news",
+      "module": "ai_frontier",
+      "name": "Anthropic News Feed",
+      "subtopic": "big3",
+      "mode": "rss",
+      "url": "https://raw.githubusercontent.com/Olshansk/rss-feeds/main/feeds/feed_anthropic_news.xml",
+      "weight": 1.35,
+      "enabled": true,
+      "note": "Anthropic 官方新闻社区同步 RSS（覆盖 Claude 模型与政策更新）"
+    },
+    {
+      "id": "ai_claude_code_rel",
+      "module": "ai_frontier",
+      "name": "Claude Code Releases",
+      "subtopic": "big3",
+      "mode": "rss",
+      "url": "https://github.com/anthropics/claude-code/releases.atom",
+      "weight": 1.1,
+      "enabled": true,
+      "note": "Anthropic Claude Code 官方版本发布 Atom"
+    },
+    {
+      "id": "ai_deepmind_blog",
+      "module": "ai_frontier",
+      "name": "Google DeepMind Blog",
+      "subtopic": "big3",
+      "mode": "rss",
+      "url": "https://deepmind.google/blog/rss.xml",
+      "weight": 1.35,
+      "enabled": true,
+      "note": "Google DeepMind 官方研究与 Gemini 前沿发布 RSS"
+    },
+    {
+      "id": "ai_google_ai_blog",
+      "module": "ai_frontier",
+      "name": "Google AI Blog",
+      "subtopic": "big3",
+      "mode": "rss",
+      "url": "https://blog.google/technology/ai/rss/",
+      "weight": 1.25,
+      "enabled": true,
+      "note": "Google AI 产品与 Gemini API 官方动态"
+    },
+    {
+      "id": "ai_qbitai",
+      "module": "ai_frontier",
+      "name": "量子位 QbitAI",
+      "subtopic": "domestic",
+      "mode": "rss",
+      "url": "https://www.qbitai.com/feed",
+      "weight": 1.35,
+      "enabled": true,
+      "note": "中文 AI 一线快讯，重点覆盖 MiniMax / DeepSeek / Qwen / 智谱 / Kimi / 豆包"
+    },
+    {
+      "id": "ai_qwen_blog",
+      "module": "ai_frontier",
+      "name": "Qwen 通义千问官方博客",
+      "subtopic": "domestic",
+      "mode": "rss",
+      "url": "https://qwenlm.github.io/blog/index.xml",
+      "weight": 1.3,
+      "enabled": true,
+      "note": "阿里 Qwen 团队官方技术发布与模型评测博客"
+    },
+    {
+      "id": "ai_ithome_ai",
+      "module": "ai_frontier",
+      "name": "IT之家 · AI 大模型精选",
+      "subtopic": "domestic",
+      "mode": "rss",
+      "url": "https://www.ithome.com/rss/",
+      "include_keywords": [
+        "AI", "人工智能", "大模型", "MiniMax", "DeepSeek", "Qwen", "千问", "通义",
+        "智谱", "GLM", "Kimi", "月之暗面", "豆包", "阶跃", "混元", "文心",
+        "OpenAI", "ChatGPT", "GPT", "Claude", "Anthropic", "Gemini", "DeepMind", "Grok",
+        "Llama", "Mistral", "Agent", "智能体", "多模态", "Sora", "大模型"
+      ],
+      "weight": 1.2,
+      "enabled": true,
+      "note": "IT之家实时快讯按 AI/国产大模型关键词精准过滤，国内首发极快"
+    },
+    {
+      "id": "ai_hf_blog",
+      "module": "ai_frontier",
+      "name": "Hugging Face Blog",
+      "subtopic": "opensource",
+      "mode": "rss",
+      "url": "https://huggingface.co/blog/feed.xml",
+      "weight": 1.3,
+      "enabled": true,
+      "note": "开源大模型第一时间发布解读（Qwen / DeepSeek / MiniMax / GLM 等）"
+    },
+    {
+      "id": "ai_hf_models",
+      "module": "ai_frontier",
+      "name": "Hugging Face 7日热门模型榜",
+      "subtopic": "opensource",
+      "mode": "hf_models_api",
+      "url": "https://huggingface.co/api/models?sort=likes7d&direction=-1&limit=20",
+      "weight": 1.25,
+      "enabled": true,
+      "note": "官方 JSON API，实时捕获全球飙升的新开源模型权重"
+    },
+    {
+      "id": "ai_hf_papers",
+      "module": "ai_frontier",
+      "name": "Hugging Face 每日论文",
+      "subtopic": "industry",
+      "mode": "hf_papers_api",
+      "url": "https://huggingface.co/api/daily_papers?limit=20",
+      "weight": 1.15,
+      "enabled": true,
+      "note": "官方 JSON API，社区精选高赞前沿 AI 论文"
+    },
+    {
+      "id": "ai_vllm_rel",
+      "module": "ai_frontier",
+      "name": "vLLM Releases",
+      "subtopic": "opensource",
+      "mode": "rss",
+      "url": "https://github.com/vllm-project/vllm/releases.atom",
+      "weight": 1.05,
+      "enabled": true,
+      "note": "vLLM 版本更新（主流新架构模型推理支持风向标）"
+    },
+    {
+      "id": "ai_llamacpp_rel",
+      "module": "ai_frontier",
+      "name": "llama.cpp Releases",
+      "subtopic": "opensource",
+      "mode": "rss",
+      "url": "https://github.com/ggml-org/llama.cpp/releases.atom",
+      "weight": 1.0,
+      "enabled": true,
+      "note": "llama.cpp 本地量化推理更新"
+    },
+    {
+      "id": "ai_simonwillison",
+      "module": "ai_frontier",
+      "name": "Simon Willison Weblog",
+      "subtopic": "industry",
+      "mode": "rss",
+      "url": "https://simonwillison.net/atom/everything/",
+      "weight": 1.15,
+      "enabled": true,
+      "note": "高质量独立开发者视角 LLM 实测与生态评述"
+    },
+    {
+      "id": "ai_techcrunch",
+      "module": "ai_frontier",
+      "name": "TechCrunch AI",
+      "subtopic": "industry",
+      "mode": "rss",
+      "url": "https://techcrunch.com/category/artificial-intelligence/feed/",
+      "weight": 1.1,
+      "enabled": true,
+      "note": "硅谷 AI 投融资、产品发布与行业博弈"
+    },
+    {
+      "id": "ai_domestic_radar_agy",
+      "module": "ai_frontier",
+      "name": "国产头部模型按需补全（MiniMax / DeepSeek / 智谱 / Kimi / 豆包）",
+      "subtopic": "domestic",
+      "mode": "agy_search",
+      "url": "",
+      "weight": 1.35,
+      "enabled": true,
+      "note": "无固定 RSS 的国产大模型官网发布（如 MiniMax、DeepSeek、智谱、Kimi、字节 Seed），配置可选 Tavily 搜索或输入关注重点后由大模型整理"
+    },
+
+    {
+      "id": "bio_red_journal",
+      "module": "bio_oncology",
+      "name": "红皮杂志 IJROBP (ASTRO)",
+      "subtopic": "radiotherapy",
+      "mode": "rss",
+      "url": "https://www.redjournal.org/current.rss",
+      "weight": 1.45,
+      "enabled": true,
+      "note": "International Journal of Radiation Oncology, Biology, Physics — 全球放疗界旗舰第一刊"
+    },
+    {
+      "id": "bio_green_journal",
+      "module": "bio_oncology",
+      "name": "绿皮杂志 Radiotherapy & Oncology (ESTRO)",
+      "subtopic": "radiotherapy",
+      "mode": "rss",
+      "url": "https://www.thegreenjournal.com/current.rss",
+      "weight": 1.45,
+      "enabled": true,
+      "note": "欧洲放疗学会官方旗舰期刊（绿皮），临床与放疗物理双强"
+    },
+    {
+      "id": "bio_pro_journal",
+      "module": "bio_oncology",
+      "name": "Practical Radiation Oncology (PRO)",
+      "subtopic": "radiotherapy",
+      "mode": "rss",
+      "url": "https://www.practicalradonc.org/current.rss",
+      "weight": 1.35,
+      "enabled": true,
+      "note": "ASTRO 官方临床放疗实操指南与多学科共识期刊"
+    },
+    {
+      "id": "bio_adv_radonc",
+      "module": "bio_oncology",
+      "name": "Advances in Radiation Oncology",
+      "subtopic": "radiotherapy",
+      "mode": "rss",
+      "url": "https://www.advancesradonc.org/current.rss",
+      "weight": 1.25,
+      "enabled": true,
+      "note": "ASTRO 开放获取放疗临床与技术创新期刊"
+    },
+    {
+      "id": "bio_pubmed_rt_tech",
+      "module": "bio_oncology",
+      "name": "PubMed · 前沿放疗技术专题（FLASH/质子/MR-Linac/放免）",
+      "subtopic": "rt_tech",
+      "mode": "pubmed_api",
+      "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi",
+      "query": "(\"FLASH radiotherapy\"[Title/Abstract] OR \"proton therapy\"[Title] OR \"carbon ion radiotherapy\"[Title] OR \"MR-Linac\"[Title/Abstract] OR \"stereotactic body radiotherapy\"[Title] OR (\"radiotherapy\"[Title] AND \"immunotherapy\"[Title]))",
+      "weight": 1.4,
+      "enabled": true,
+      "note": "NCBI PubMed 官方 E-utilities API 实时检索最新前沿放疗与放免联合文献"
+    },
+    {
+      "id": "bio_physicsworld_med",
+      "module": "bio_oncology",
+      "name": "Physics World · Medical Physics",
+      "subtopic": "rt_tech",
+      "mode": "rss",
+      "url": "https://physicsworld.com/c/medical-physics/feed/",
+      "weight": 1.2,
+      "enabled": true,
+      "note": "医学物理、加速器、质子/FLASH 放疗与放疗影像前沿报道"
+    },
+    {
+      "id": "bio_lancet_oncology",
+      "module": "bio_oncology",
+      "name": "The Lancet Oncology",
+      "subtopic": "top_oncology",
+      "mode": "rss",
+      "url": "https://www.thelancet.com/rssfeed/lanonc_current.xml",
+      "weight": 1.4,
+      "enabled": true,
+      "note": "柳叶刀·肿瘤学，全球顶级临床肿瘤学期刊"
+    },
+    {
+      "id": "bio_jco",
+      "module": "bio_oncology",
+      "name": "Journal of Clinical Oncology (JCO)",
+      "subtopic": "top_oncology",
+      "mode": "rss",
+      "url": "https://ascopubs.org/action/showFeed?type=etoc&feed=rss&jc=jco",
+      "weight": 1.35,
+      "enabled": true,
+      "note": "ASCO 旗舰临床肿瘤学期刊"
+    },
+    {
+      "id": "bio_nature_cancer",
+      "module": "bio_oncology",
+      "name": "Nature Cancer",
+      "subtopic": "top_oncology",
+      "mode": "rss",
+      "url": "https://www.nature.com/natcancer.rss",
+      "weight": 1.35,
+      "enabled": true,
+      "note": "Nature 旗下肿瘤基础与转化顶刊"
+    },
+    {
+      "id": "bio_nature_rev_cancer",
+      "module": "bio_oncology",
+      "name": "Nature Reviews Cancer",
+      "subtopic": "top_oncology",
+      "mode": "rss",
+      "url": "https://www.nature.com/nrc.rss",
+      "weight": 1.3,
+      "enabled": true,
+      "note": "Nature 旗下肿瘤学权威综述顶刊"
+    },
+    {
+      "id": "bio_cancer_cell",
+      "module": "bio_oncology",
+      "name": "Cancer Cell",
+      "subtopic": "top_oncology",
+      "mode": "rss",
+      "url": "https://www.cell.com/cancer-cell/current.rss",
+      "weight": 1.35,
+      "enabled": true,
+      "note": "Cell Press 旗下肿瘤机制与治疗顶刊"
+    },
+    {
+      "id": "bio_pubmed_cancer_top",
+      "module": "bio_oncology",
+      "name": "PubMed · CNS/NEJM/JAMA 肿瘤顶刊聚合",
+      "subtopic": "top_oncology",
+      "mode": "pubmed_api",
+      "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi",
+      "query": "(cancer[Title] OR tumor[Title] OR oncology[Title] OR carcinoma[Title] OR radiotherapy[Title]) AND (\"Nature\"[Journal] OR \"Science\"[Journal] OR \"Cell\"[Journal] OR \"N Engl J Med\"[Journal] OR \"Lancet Oncol\"[Journal] OR \"J Clin Oncol\"[Journal] OR \"JAMA Oncol\"[Journal] OR \"Cancer Discov\"[Journal] OR \"Nat Med\"[Journal])",
+      "weight": 1.35,
+      "enabled": true,
+      "note": "NCBI PubMed 官方 API 聚合 Nature/Science/Cell/NEJM/Lancet Oncol/JCO/JAMA Oncol 最新肿瘤文献"
+    },
+    {
+      "id": "bio_biorxiv_cancer",
+      "module": "bio_oncology",
+      "name": "bioRxiv · Cancer Biology",
+      "subtopic": "preprints",
+      "mode": "rss",
+      "url": "https://connect.biorxiv.org/biorxiv_xml.php?subject=cancer_biology",
+      "weight": 1.1,
+      "enabled": true,
+      "note": "癌症生物学最新预印本（未经同行评审，需标明阶段）"
+    },
+    {
+      "id": "bio_medrxiv_oncology",
+      "module": "bio_oncology",
+      "name": "medRxiv · Oncology",
+      "subtopic": "preprints",
+      "mode": "rss",
+      "url": "https://connect.medrxiv.org/medrxiv_xml.php?subject=oncology",
+      "weight": 1.15,
+      "enabled": true,
+      "note": "肿瘤临床与放疗最新预印本（未经同行评审）"
+    },
+
+    {
+      "id": "hw_expreview",
+      "module": "pc_hardware",
+      "name": "超能网 Expreview",
+      "subtopic": "reviews_cooling",
+      "mode": "rss",
+      "url": "https://www.expreview.com/rss.php",
+      "weight": 1.35,
+      "enabled": true,
+      "note": "中文老牌专业 PC DIY 硬件资讯与实测（显卡/CPU/电源/显示器/散热）"
+    },
+    {
+      "id": "hw_ithome_hw",
+      "module": "pc_hardware",
+      "name": "IT之家 · 电脑硬件快讯",
+      "subtopic": "gpu",
+      "mode": "rss",
+      "url": "https://www.ithome.com/rss/",
+      "include_keywords": [
+        "显卡", "GPU", "RTX", "Radeon", "GeForce", "CPU", "处理器", "锐龙", "Ryzen",
+        "酷睿", "Intel", "英特尔", "AMD", "英伟达", "NVIDIA", "主板", "芯片组",
+        "DDR5", "HBM", "SSD", "固态硬盘", "PCIe", "显示器", "机箱", "电源", "散热",
+        "水冷", "掌机", "迷你主机", "NAS", "台积电", "光刻", "晶圆", "导热膏"
+      ],
+      "exclude_keywords": [
+        "手机", "iPhone", "真我", "realme", "OPPO", "vivo", "一加", "红米", "Redmi",
+        "折叠屏", "智能手表", "耳机", "汽车", "新能源", "电动车"
+      ],
+      "weight": 1.2,
+      "enabled": true,
+      "note": "IT之家实时快讯按 PC 硬件/芯片/外设关键词精准过滤"
+    },
+    {
+      "id": "hw_techpowerup",
+      "module": "pc_hardware",
+      "name": "TechPowerUp News",
+      "subtopic": "gpu",
+      "mode": "rss",
+      "url": "https://www.techpowerup.com/rss/news",
+      "weight": 1.35,
+      "enabled": true,
+      "note": "全球最核心 GPU/CPU/主板/驱动/BIOS 资讯站"
+    },
+    {
+      "id": "hw_tomshardware",
+      "module": "pc_hardware",
+      "name": "Tom's Hardware",
+      "subtopic": "cpu_mobo",
+      "mode": "rss",
+      "url": "https://www.tomshardware.com/feeds/all",
+      "weight": 1.3,
+      "enabled": true,
+      "note": "权威 PC 硬件、芯片与基准测试综合媒体"
+    },
+    {
+      "id": "hw_chipsandcheese",
+      "module": "pc_hardware",
+      "name": "Chips and Cheese",
+      "subtopic": "reviews_cooling",
+      "mode": "rss",
+      "url": "https://chipsandcheese.com/feed/",
+      "weight": 1.3,
+      "enabled": true,
+      "note": "顶硬核 CPU/GPU 微架构、缓存与内存带宽深度实测剖析"
+    },
+    {
+      "id": "hw_phoronix",
+      "module": "pc_hardware",
+      "name": "Phoronix",
+      "subtopic": "cpu_mobo",
+      "mode": "rss",
+      "url": "https://www.phoronix.com/rss.php",
+      "weight": 1.2,
+      "enabled": true,
+      "note": "CPU/GPU 基准实测、Linux 驱动与芯片底层补丁首发"
+    },
+    {
+      "id": "hw_servethehome",
+      "module": "pc_hardware",
+      "name": "ServeTheHome",
+      "subtopic": "ai_silicon",
+      "mode": "rss",
+      "url": "https://www.servethehome.com/feed/",
+      "weight": 1.25,
+      "enabled": true,
+      "note": "工作站、企业级 NVMe SSD、万兆网络、迷你主机与 AI 算力硬件评测"
+    },
+    {
+      "id": "hw_igorslab",
+      "module": "pc_hardware",
+      "name": "Igor's LAB",
+      "subtopic": "reviews_cooling",
+      "mode": "rss",
+      "url": "https://www.igorslab.de/en/feed/",
+      "weight": 1.2,
+      "enabled": true,
+      "note": "德国硬核硬件实验室：显卡供电/散热/硅脂/拆解专业测试"
+    },
+    {
+      "id": "hw_hothardware",
+      "module": "pc_hardware",
+      "name": "HotHardware",
+      "subtopic": "gpu",
+      "mode": "rss",
+      "url": "https://hothardware.com/rss/news.aspx",
+      "weight": 1.1,
+      "enabled": true,
+      "note": "PC 显卡、处理器与外设快讯"
+    },
+    {
+      "id": "hw_tweaktown",
+      "module": "pc_hardware",
+      "name": "TweakTown",
+      "subtopic": "storage_mem",
+      "mode": "rss",
+      "url": "https://www.tweaktown.com/feeds/news-mf.xml",
+      "weight": 1.1,
+      "enabled": true,
+      "note": "SSD 存储、显卡、显示器与主机硬件快讯"
+    },
+    {
+      "id": "hw_notebookcheck",
+      "module": "pc_hardware",
+      "name": "Notebookcheck Reviews",
+      "subtopic": "reviews_cooling",
+      "mode": "rss",
+      "url": "https://www.notebookcheck.net/RSS-Feed-Notebook-Reviews.8156.0.html",
+      "weight": 1.15,
+      "enabled": true,
+      "note": "笔记本、掌机与移动处理器/显卡深度实测"
+    },
+    {
+      "id": "hw_kitguru",
+      "module": "pc_hardware",
+      "name": "KitGuru",
+      "subtopic": "reviews_cooling",
+      "mode": "rss",
+      "url": "https://www.kitguru.net/feed/",
+      "weight": 1.1,
+      "enabled": true,
+      "note": "DIY 显卡、主板、散热器与电源评测快讯"
+    },
+    {
+      "id": "hw_nvidia_blog",
+      "module": "pc_hardware",
+      "name": "NVIDIA Official Blog",
+      "subtopic": "ai_silicon",
+      "mode": "rss",
+      "url": "https://blogs.nvidia.com/feed/",
+      "weight": 1.15,
+      "enabled": true,
+      "note": "NVIDIA 官方 GPU / RTX / CUDA / 数据中心硬件动态"
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "schema_version": "1.0",
+  "active_profile_id": "deepseek_main",
+  "profiles": [
+    {
+      "id": "deepseek_main",
+      "name": "DeepSeek 主力",
+      "provider": "deepseek",
+      "api_type": "openai",
+      "base_url": "https://api.deepseek.com/v1",
+      "model": "deepseek-chat",
+      "api_key": "",
+      "temperature": 0.5,
+      "max_tokens": 4096,
+      "timeout_sec": 180
+    },
+    {
+      "id": "ollama_local",
+      "name": "本地 Ollama（免 Key）",
+      "provider": "ollama",
+      "api_type": "openai",
+      "base_url": "http://127.0.0.1:11434/v1",
+      "model": "qwen2.5:14b",
+      "api_key": "",
+      "temperature": 0.5,
+      "max_tokens": 4096,
+      "timeout_sec": 180
+    }
+  ],
+  "web_assist": {
+    "fetch_article_snippets": true,
+    "tavily_api_key": ""
+  }
+}
