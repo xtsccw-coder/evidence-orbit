@@ -967,7 +967,22 @@
     const d = state.data;
     const ed = getEdition(state.editionId);
     if (!ed) {
-      return `<div class="empty-state">暂无可展示的日报期号。</div>`;
+      return `
+        <section class="empty-onboarding" aria-labelledby="emptyOnboardingTitle">
+          <div class="empty-onboarding-kicker mono">EVIDENCE ORBIT · FIRST RUN</div>
+          <h2 id="emptyOnboardingTitle">欢迎使用证据轨道</h2>
+          <p class="empty-onboarding-lead">这里会把公开来源整理成可追溯的中文简报。当前仓库使用空白数据，先采集自己的来源即可开始。</p>
+          <div class="empty-onboarding-grid">
+            <div class="empty-onboarding-card"><strong>第一步</strong><span>运行 <code>python scripts/doctor.py</code> 检查环境</span></div>
+            <div class="empty-onboarding-card"><strong>第二步</strong><span>运行 <code>python radar_ops.py fetch-catalog</code> 采集多频道 RSS</span></div>
+            <div class="empty-onboarding-card"><strong>第三步</strong><span>运行 <code>python build_site.py</code> 重建阅读站</span></div>
+          </div>
+          <div class="empty-onboarding-actions">
+            <button type="button" class="btn btn-primary" data-metric-nav="audit">查看透明审计</button>
+            <button type="button" class="btn" data-metric-nav="issues">查看运行结构</button>
+          </div>
+          <p class="empty-onboarding-note">可用频道包括全球新闻、AI、开源、科学、医学、网络安全、气候、硬件和专题期刊。模型配置是可选的。</p>
+        </section>`;
     }
     const evMap = getEventMap();
     const eds = d?.editions || [];
@@ -5067,3 +5082,4 @@ button{font-family:inherit;color:inherit}
 
   boot();
 })();
+

@@ -7,7 +7,7 @@ Global Info Radar is split into a data layer and a presentation layer.
 The data layer collects public records, normalizes URLs and dates, stores events, and keeps source health information. The presentation layer turns the state files into Markdown, single-edition HTML and a static portal.
 
 ```text
-specials/sources.json
+sources/catalog.json + specials/sources.json
         |
         v
 specials_ops.py  --->  specials/feeds/
@@ -33,3 +33,4 @@ The collector stores source links and metadata. The language model may propose t
 ## Security boundary
 
 All remote URLs pass public-HTTP checks before fetching. File writes stay under the intended repository directory. Local credentials are loaded only from an ignored file or environment variables. The static site never needs a server-side secret.
+

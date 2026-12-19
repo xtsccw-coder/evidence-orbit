@@ -9,6 +9,7 @@ llm_config.local.json
 logs/
 exports/
 data/feeds_*.json
+data/catalog_feeds_*.json
 specials/feeds/
 specials/briefs/
 specials/exports/
@@ -16,3 +17,4 @@ briefings/*
 !briefings/.gitkeep
 checkpoints/*
 !checkpoints/checkpoint_final.json
+

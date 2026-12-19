@@ -1,4 +1,5 @@
-# Open-source scope
+# Evidence Orbit open-source scope
+
 
 The public package intentionally focuses on the reusable information pipeline.
 
@@ -21,3 +22,5 @@ Excluded
 - Full third-party article text and images
 
 The excluded pieces remain useful locally, but they are not needed for someone else to understand or run the public core.
+
+

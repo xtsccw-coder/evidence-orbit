@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Global Info Radar operational CLI (Python 3 stdlib only, Asia/Shanghai UTC+8)."""
+"""Evidence Orbit operational CLI (Python 3 stdlib only, Asia/Shanghai UTC+8)."""
 
 from __future__ import annotations
 
@@ -41,6 +41,7 @@ SOURCES_JSON = DATA_DIR / "sources.json"
 SOURCES_CSV = DATA_DIR / "sources.csv"
 CANDIDATES_JSON = DATA_DIR / "candidates.json"
 CHECKPOINT_FINAL_JSON = CHECKPOINTS_DIR / "checkpoint_final.json"
+SOURCE_CATALOG_JSON = REPO_ROOT / "sources" / "catalog.json"
 
 ALLOWED_EVIDENCE_STATUS = (
     "有原始依据",
@@ -706,6 +707,116 @@ def fetch_github_trending(limit: int, seen_urls: set[str]) -> dict[str, Any]:
     return result
 
 
+def _xml_text(node: ET.Element, names: tuple[str, ...]) -> str:
+    for name in names:
+        found = node.find(name)
+        if found is not None and (found.text or "").strip():
+            return re.sub(r"\s+", " ", found.text or "").strip()
+    for child in list(node):
+        local = child.tag.rsplit("}", 1)[-1].lower()
+        if local in {n.lower() for n in names}:
+            value = " ".join(child.itertext()).strip()
+            if value:
+                return re.sub(r"\s+", " ", value)
+    return ""
+
+
+def _xml_link(node: ET.Element) -> str:
+    direct = _xml_text(node, ("link", "guid", "id"))
+    if direct.startswith("http://") or direct.startswith("https://"):
+        return direct
+    for child in list(node):
+        if child.tag.rsplit("}", 1)[-1].lower() == "link":
+            href = (child.attrib.get("href") or "").strip()
+            if href.startswith(("http://", "https://")):
+                return href
+    return ""
+
+
+def _parse_catalog_feed(xml_text: str, entry: dict[str, Any], seen_urls: set[str], limit: int) -> list[dict[str, Any]]:
+    root = ET.fromstring(xml_text)
+    nodes = [node for node in root.iter() if node.tag.rsplit("}", 1)[-1].lower() in {"item", "entry"}]
+    items: list[dict[str, Any]] = []
+    for node in nodes[: max(1, limit)]:
+        url = _xml_link(node)
+        title = _xml_text(node, ("title",))
+        summary = _xml_text(node, ("description", "summary", "content", "encoded"))
+        published = _xml_text(node, ("pubDate", "published", "updated", "date"))
+        if not url or not title:
+            continue
+        items.append(
+            {
+                "id": normalize_url(url),
+                "url": url,
+                "title": title,
+                "summary": summary[:1000],
+                "published": published,
+                "source_id": str(entry.get("id") or ""),
+                "source_name": str(entry.get("name") or entry.get("id") or ""),
+                "category": str(entry.get("category") or "综合"),
+                "language": str(entry.get("language") or ""),
+                "already_seen": normalize_url(url) in seen_urls,
+            }
+        )
+    return items
+
+
+def fetch_catalog(limit: int, seen_urls: set[str]) -> dict[str, Any]:
+    catalog, err = load_json_file(SOURCE_CATALOG_JSON)
+    if err or not isinstance(catalog, dict):
+        return {"status": "failed", "error": err or "invalid source catalog", "sources": {}}
+    entries = catalog.get("sources") if isinstance(catalog.get("sources"), list) else []
+    results: dict[str, Any] = {}
+    for entry in entries:
+        if not isinstance(entry, dict) or entry.get("enabled") is False:
+            continue
+        source_id = str(entry.get("id") or "").strip() or "unknown"
+        url = str(entry.get("url") or "").strip()
+        result: dict[str, Any] = {"source": source_id, "endpoint": url, "status": "failed", "error": None, "count": 0, "new_count": 0, "items": []}
+        try:
+            if not url.startswith(("http://", "https://")):
+                raise ValueError("source URL must use http or https")
+            raw = http_get_text(url, timeout=20)
+            items = _parse_catalog_feed(raw, entry, seen_urls, limit)
+            result["status"] = "ok"
+            result["items"] = items
+            result["count"] = len(items)
+            result["new_count"] = sum(1 for item in items if not item.get("already_seen"))
+        except Exception as exc:
+            result["error"] = f"{type(exc).__name__}: {exc}"
+        results[source_id] = result
+    return {"status": "ok", "sources": results}
+
+
+def cmd_fetch_catalog(args: argparse.Namespace) -> int:
+    current = now_cst()
+    events, _ = load_json_file(EVENTS_JSON)
+    candidates, _ = load_json_file(CANDIDATES_JSON)
+    seen_urls = collect_seen_urls(events if isinstance(events, list) else [], candidates if isinstance(candidates, list) else [])
+    payload_sources = fetch_catalog(args.limit, seen_urls)
+    sources_map = payload_sources.get("sources", {})
+    failed = [key for key, value in sources_map.items() if value.get("status") != "ok"]
+    payload = {
+        "fetched_at_cst": fmt_cst(current),
+        "summary": {
+            "total_items": sum(int(value.get("count", 0)) for value in sources_map.values()),
+            "new_unseen_items": sum(int(value.get("new_count", 0)) for value in sources_map.values()),
+            "ok_sources": [key for key, value in sources_map.items() if value.get("status") == "ok"],
+            "failed_sources": failed,
+            "all_failed": bool(sources_map) and len(failed) == len(sources_map),
+        },
+        "sources": sources_map,
+    }
+    out_path = Path(args.out) if args.out else DATA_DIR / f"catalog_feeds_{current.strftime('%Y%m%d_%H%M%S')}.json"
+    if not out_path.is_absolute():
+        out_path = REPO_ROOT / out_path
+    write_json_atomic(out_path, payload)
+    print(f"Fetched catalog feeds at {payload['fetched_at_cst']} -> {out_path}")
+    for key, value in sources_map.items():
+        print(f"  [{key}] status={value.get('status')} | items={value.get('count', 0)} | new={value.get('new_count', 0)}")
+    return 1 if payload["summary"]["all_failed"] else 0
+
+
 def cmd_fetch_feeds(args: argparse.Namespace) -> int:
     current = now_cst()
     events, _ = load_json_file(EVENTS_JSON)
@@ -1191,6 +1302,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_feeds.add_argument("--out", type=str, default=None, help="Optional output JSON path")
     p_feeds.set_defaults(func=cmd_fetch_feeds)
 
+    p_catalog = sub.add_parser(
+        "fetch-catalog",
+        help="Fetch the configurable multi-topic RSS catalog in sources/catalog.json",
+    )
+    p_catalog.add_argument(
+        "--limit", type=int, default=12, help="Maximum items per source (default: 12)"
+    )
+    p_catalog.add_argument("--out", type=str, default=None, help="Optional output JSON path")
+    p_catalog.set_defaults(func=cmd_fetch_catalog)
+
     p_val = sub.add_parser("validate", help="Validate state JSON files and optionally sync CSV exports")
     p_val.add_argument(
         "--sync-csv",
@@ -1242,3 +1363,4 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+

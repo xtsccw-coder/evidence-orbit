@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Global Info Radar — Static Website Data Compiler.
+"""Evidence Orbit — Static Website Data Compiler.
 
 Zero third-party dependencies (Python 3 standard library only).
 Zero network requests during build.
@@ -618,7 +618,7 @@ def main(argv: list[str] | None = None) -> int:
     write_atomic(out_dir / "site_data.js", js_str)
 
     print(
-        f"[OK] Built Global Info Radar site data -> {out_dir} "
+        f"[OK] Built Evidence Orbit site data -> {out_dir} "
         f"(editions={len(payload['editions'])}, events={len(payload['events'])}, "
         f"sources={len(payload['sources'])})"
     )
@@ -627,3 +627,4 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+

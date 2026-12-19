@@ -1,0 +1,118 @@
+{
+  "schema_version": "1.0",
+  "description": "可选的公开 RSS 来源目录。每个来源都按主题分组，用户可以自行启用或停用。",
+  "sources": [
+    {
+      "id": "bbc_world",
+      "name": "BBC World",
+      "category": "全球新闻",
+      "language": "en",
+      "url": "https://feeds.bbci.co.uk/news/world/rss.xml",
+      "enabled": true
+    },
+    {
+      "id": "guardian_world",
+      "name": "The Guardian World",
+      "category": "全球新闻",
+      "language": "en",
+      "url": "https://www.theguardian.com/world/rss",
+      "enabled": true
+    },
+    {
+      "id": "aljazeera",
+      "name": "Al Jazeera",
+      "category": "全球新闻",
+      "language": "en",
+      "url": "https://www.aljazeera.com/xml/rss/all.xml",
+      "enabled": true
+    },
+    {
+      "id": "dw_world",
+      "name": "DW Top Stories",
+      "category": "全球新闻",
+      "language": "en",
+      "url": "https://rss.dw.com/rdf/rss-en-all",
+      "enabled": true
+    },
+    {
+      "id": "npr_world",
+      "name": "NPR World",
+      "category": "全球新闻",
+      "language": "en",
+      "url": "https://feeds.npr.org/1004/rss.xml",
+      "enabled": true
+    },
+    {
+      "id": "nasa_breaking",
+      "name": "NASA Breaking News",
+      "category": "科学与航天",
+      "language": "en",
+      "url": "https://www.nasa.gov/rss/dyn/breaking_news.rss",
+      "enabled": true
+    },
+    {
+      "id": "sciencedaily_science",
+      "name": "ScienceDaily Science",
+      "category": "科学与医学",
+      "language": "en",
+      "url": "https://www.sciencedaily.com/rss/top/science.xml",
+      "enabled": true
+    },
+    {
+      "id": "sciencedaily_health",
+      "name": "ScienceDaily Health",
+      "category": "公共健康",
+      "language": "en",
+      "url": "https://www.sciencedaily.com/rss/health_medicine.xml",
+      "enabled": true
+    },
+    {
+      "id": "cisa_advisories",
+      "name": "CISA Advisories",
+      "category": "网络安全",
+      "language": "en",
+      "url": "https://www.cisa.gov/rss.xml",
+      "enabled": true
+    },
+    {
+      "id": "google_ai",
+      "name": "Google AI",
+      "category": "AI 与科技",
+      "language": "en",
+      "url": "https://blog.google/technology/ai/rss/",
+      "enabled": true
+    },
+    {
+      "id": "huggingface_blog",
+      "name": "Hugging Face Blog",
+      "category": "AI 与开源",
+      "language": "en",
+      "url": "https://huggingface.co/blog/feed.xml",
+      "enabled": true
+    },
+    {
+      "id": "linux_foundation",
+      "name": "Linux Foundation",
+      "category": "开源与基础设施",
+      "language": "en",
+      "url": "https://www.linuxfoundation.org/blog/rss.xml",
+      "enabled": true
+    },
+    {
+      "id": "ars_technica",
+      "name": "Ars Technica",
+      "category": "科技与工程",
+      "language": "en",
+      "url": "https://feeds.arstechnica.com/arstechnica/index",
+      "enabled": true
+    },
+    {
+      "id": "noaa_news",
+      "name": "NOAA News",
+      "category": "气候与环境",
+      "language": "en",
+      "url": "https://www.noaa.gov/news-release/feed",
+      "enabled": true
+    }
+  ]
+}
