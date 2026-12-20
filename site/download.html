@@ -6,38 +6,86 @@
 <meta name="description" content="在 Windows 上用一句话查找感兴趣的报道，按话题整理标题、日期和原文链接。下载即用，无需注册。">
 <title>证据轨道 · Evidence Orbit | Windows 免安装版</title>
 <style>
-:root{color:#122f32;background:#f5f6ef;font:16px/1.7 system-ui,"Microsoft YaHei",sans-serif;--green:#006c5c;--muted:#4f6868;--line:#cad7d1}
-*{box-sizing:border-box}body{max-width:1160px;margin:auto;padding:0 5vw}a{color:var(--green);text-underline-offset:4px}header,footer,.line,.brand{display:flex;align-items:center;justify-content:space-between;gap:12px}
-header{padding:23px 0;border-bottom:1px solid var(--line)}.brand{font-size:20px;font-weight:750}.brand small{font:600 12px system-ui;letter-spacing:1.35px;color:var(--green)}
-header a{text-decoration:none;font-size:14px}main{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:6%;padding:clamp(54px,9vw,130px) 0}
-.k{color:var(--green);font-size:14px;font-weight:650;letter-spacing:1px}h1{font-size:clamp(36px,4vw,58px);line-height:1.24;letter-spacing:-1.6px;margin:16px 0 18px}
-p{color:var(--muted);max-width:26em;line-height:1.9;margin:0 0 26px}h1 em{color:var(--green);font-style:normal}
-#download{display:inline-flex;align-items:center;gap:18px;background:var(--green);color:white;text-decoration:none;padding:14px 23px;border-radius:10px;font-weight:650}
-#download:hover{background:#004e44}aside{margin-top:14px;color:var(--muted);font-size:13px}article{background:white;border-radius:20px;box-shadow:0 22px 54px #203b3410,0 3px 7px #203b3408;border:1px solid #dfe6df;padding:clamp(20px,3vw,34px);min-width:0}
-.line{font-size:13px;letter-spacing:.7px;color:var(--muted)}.label{background:#e9f5ef;color:var(--green);padding:4px 11px;border-radius:20px;font-weight:600}
-h2{margin:22px 0 0;padding-bottom:8px;border-bottom:2px solid var(--green);font-size:19px}.story{font-weight:620;font-size:16px;line-height:1.55;margin-top:15px}
-.story small{display:block;margin-top:6px;font-size:13px;color:var(--muted);font-weight:400}.story+.story{border-top:1px solid #e0e8e7;padding-top:13px}
-footer{flex-wrap:wrap;border-top:1px solid var(--line);font-size:13px;color:var(--muted);padding:22px 0 32px}
-@media(max-width:820px){main{grid-template-columns:1fr;gap:34px;padding:40px 0}h1{font-size:clamp(36px,7.8vw,52px)}.brand small{display:none}header{padding:18px 0}}
+:root{color-scheme:light dark;--bg:#f4f3ec;--paper:#fffefa;--ink:#1c2f31;--soft:#5b6c6a;--faint:#606e6b;--line:#dde2d8;--divide:#ebede5;--rail:#c7d4cc;--green:#1f6b5c;--deep:#17574b;--tint:#e7f0e9;--accent:#9c5a1a;--amber:#d29848;--tag:#f6e9d4}
+@media(prefers-color-scheme:dark){:root{--bg:#111b1b;--paper:#172322;--ink:#e5ece7;--soft:#a2b3ad;--faint:#7c8f8a;--line:#283937;--divide:#1f2e2c;--rail:#334a46;--green:#80cbb3;--deep:#9ad8c4;--tint:#19302c;--accent:#ebb771;--amber:#d9a256;--tag:#3a2c1a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 system-ui,-apple-system,"Segoe UI","Microsoft YaHei UI","Microsoft YaHei","PingFang SC",sans-serif}
+.wrap{max-width:1120px;margin:auto;padding:0 clamp(18px,5vw,48px)}
+a{color:var(--green);text-underline-offset:4px}
+a:focus-visible{outline:2px solid var(--green);outline-offset:3px;border-radius:6px}
+header,footer,.brand,.links{display:flex;align-items:center;gap:12px}
+header,footer{justify-content:space-between;flex-wrap:wrap}
+header{padding:16px 0 14px;border-bottom:1px solid var(--line)}
+.brand{font-size:18px;font-weight:720;letter-spacing:.5px;gap:11px}
+.brand small{font-size:10.5px;font-weight:600;letter-spacing:2px;color:var(--faint)}
+.links{gap:18px;font-size:14px}.links a{text-decoration:none}.links a:hover{text-decoration:underline}
+main{display:grid;grid-template-columns:minmax(0,1.02fr) minmax(0,1fr);align-items:center;gap:clamp(28px,5vw,64px);padding:clamp(34px,6vw,72px) 0 clamp(26px,4vw,44px)}
+.k{display:inline-flex;align-items:center;gap:8px;color:var(--green);font-size:13.5px;font-weight:650;letter-spacing:1px}
+.k:before{content:"";width:8px;height:8px;border-radius:50%;border:2px solid var(--amber)}
+h1{font-size:clamp(32px,3.8vw,50px);line-height:1.26;letter-spacing:-1px;margin:12px 0 16px;font-weight:760}
+h1 em{color:var(--green);font-style:normal}
+p{color:var(--soft);max-width:28em;line-height:1.9;margin:0 0 24px}
+.actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px 18px}
+#download{display:inline-flex;align-items:center;gap:14px;background:var(--green);color:var(--paper);text-decoration:none;padding:13px 22px;border-radius:12px;font-weight:650}
+#download:hover{background:var(--deep)}
+.try{font-weight:650;text-decoration:none;padding:12px 2px}.try:hover{text-decoration:underline}
+aside{margin-top:16px;color:var(--soft);font-size:13px;line-height:1.85}
+.preview{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:clamp(18px,2.6vw,28px);min-width:0}
+.line{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:12.5px;color:var(--faint);padding-bottom:12px;border-bottom:1px solid var(--divide)}
+.label{background:var(--tint);color:var(--green);padding:2px 10px;border-radius:999px;font-weight:650}
+.topic{position:relative;padding-left:24px;margin-top:16px}
+.topic:before{content:"";position:absolute;left:5px;top:22px;bottom:8px;border-left:1.5px solid var(--rail)}
+h2{position:relative;margin:0 0 8px;font-size:16.5px;line-height:1.5}
+h2:before{content:"";position:absolute;left:-24px;top:.3em;width:12px;height:12px;border-radius:50%;border:2px solid var(--green);background:var(--paper)}
+.note{background:var(--tint);border-radius:12px;padding:9px 14px;margin-bottom:8px;font-size:14px;line-height:1.75}
+.note b{display:block;font-size:11.5px;letter-spacing:1.4px;color:var(--green)}
+.note i{font:600 11px/1.6 ui-monospace,Consolas,monospace;font-style:normal;color:var(--green);background:var(--paper);border-radius:5px;padding:0 4px;margin-left:3px}
+.group{border:1px solid var(--line);border-radius:12px}
+.story{position:relative;font-weight:620;font-size:15px;line-height:1.55;padding:10px 14px}
+.story+.story{border-top:1px solid var(--divide)}
+.story:before{content:"";position:absolute;left:-22px;top:17px;width:6px;height:6px;border-radius:50%;background:var(--rail)}
+.story.new:before{background:var(--amber)}
+.story small{display:block;margin-top:3px;font-size:12px;color:var(--faint);font-weight:400}
+.chip{display:inline-block;font-size:11px;font-weight:600;line-height:1.7;padding:0 6px;border-radius:5px;background:var(--tint);color:var(--green);margin-right:4px}
+.fresh{display:inline-block;font-size:11px;font-weight:650;line-height:1.7;padding:0 6px;border-radius:5px;background:var(--tag);color:var(--accent);margin-right:6px;vertical-align:1px}
+.path{list-style:none;margin:0 0 clamp(30px,5vw,56px);padding:18px 0 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;border-top:1px solid var(--line)}
+.path li{position:relative;padding-left:26px;font-size:14px;color:var(--soft);line-height:1.75}
+.path li:before{content:"";position:absolute;left:0;top:5px;width:12px;height:12px;border-radius:50%;border:2px solid var(--green)}
+.path li:last-child:before{border-color:var(--amber)}
+.path b{display:block;color:var(--ink);font-size:15px}
+footer{border-top:1px solid var(--line);font-size:13px;color:var(--soft);padding:18px 0 30px}
+@media(max-width:820px){main{grid-template-columns:1fr;gap:30px;padding:30px 0 28px}h1{font-size:clamp(30px,7.6vw,44px)}.brand small{display:none}.path{grid-template-columns:1fr;gap:10px}}
+@media(max-width:480px){.links .gh{display:none}.actions{gap:4px 16px}#download{width:100%;justify-content:center}}
 </style></head>
-<body>
-<header><div class="brand"><svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="9" fill="#006c5c"/><ellipse cx="18" cy="18" rx="15" ry="8" transform="rotate(-35 18 18)" stroke="white" stroke-width="1.6" fill="none"/><circle cx="18" cy="18" r="5.5" fill="white"/><circle cx="25" cy="7.5" r="3.7" stroke="#006c5c" stroke-width="1.6" fill="#ffba51"/></svg>证据轨道 <small>EVIDENCE ORBIT</small></div><a href="https://github.com/{{repository}}">GitHub 项目 ↗</a></header>
+<body><div class="wrap">
+<header><div class="brand"><svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="9" fill="#1f6b5c"/><ellipse cx="18" cy="18" rx="15" ry="8" transform="rotate(-35 18 18)" stroke="#fffefa" stroke-width="1.6" fill="none"/><circle cx="18" cy="18" r="5.5" fill="#fffefa"/><circle cx="25" cy="7.5" r="3.7" stroke="#1f6b5c" stroke-width="1.6" fill="#e2a656"/></svg>证据轨道 <small>EVIDENCE ORBIT</small></div><nav class="links" aria-label="站点链接"><a href="./demo.html">阅读站体验</a><a class="gh" href="https://github.com/{{repository}}">GitHub 项目 ↗</a></nav></header>
 <main>
 <div><div class="k">Windows 免安装版</div>
 <h1>写下你关心的事，<br><em>读一份自己的简报。</em></h1>
 <p>想看城市骑行，还是追踪最新论文和开源项目？写一句话，证据轨道会自动挑选来源、去掉重复内容，保留原文链接。下次从历史简报查更新，就能只看新增资料。也可选用 Magpie 生成带出处的 AI 导读。</p>
-<a id="download" href="https://github.com/{{repository}}/releases/latest/download/EvidenceOrbit-Windows-x64.exe">下载 Windows 版 <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2v11m-5-5 5 5 5-5M3 15v2h14v-2"/></svg></a>
-<a style="display:inline-block;padding:12px 14px;font-weight:650" href="./demo.html">先试试阅读站 ↗</a>
+<div class="actions"><a id="download" href="https://github.com/{{repository}}/releases/latest/download/EvidenceOrbit-Windows-x64.exe">下载 Windows 版 <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2v11m-5-5 5 5 5-5M3 15v2h14v-2"/></svg></a>
+<a class="try" href="./demo.html">先试试阅读站 ↗</a></div>
 <aside>Windows 10 / 11 x64　·　无需 Python 或账号<br>程序未签名，<a href="https://github.com/{{repository}}/releases/latest">查看版本和校验值</a></aside>
 </div>
-<article aria-label="虚构的简报示例">
+<article class="preview" aria-label="虚构的简报示例">
 <div class="line"><span class="label">简报示例</span><span>虚构内容，仅供预览</span></div>
-<h2>城市骑行</h2>
-<div class="story">沿河骑行道接通老车站，通勤少绕两公里<small>河岸周报　·　06 月 18 日</small></div>
-<div class="story">从菜市场到图书馆，三条适合周末慢骑的路线<small>城南生活　·　06 月 17 日</small></div>
-<h2>云南咖啡</h2>
-<div class="story">从一颗鲜果到一杯手冲，咖啡庄园开设采收体验课<small>山谷手记　·　06 月 18 日</small></div>
+<div class="topic"><h2>城市骑行</h2>
+<div class="note"><b>重点整理</b>新接通的沿河路让去老车站少绕两公里，周末另有三条慢骑路线可选。<i>[1]</i><i>[2]</i></div>
+<div class="group">
+<div class="story">沿河骑行道接通老车站，通勤少绕两公里<small><span class="chip">资讯</span>河岸周报　·　06 月 17 日</small></div>
+<div class="story new"><span class="fresh">新增</span>从菜市场到图书馆，三条适合周末慢骑的路线<small><span class="chip">资讯</span>城南生活　·　06 月 19 日</small></div>
+</div></div>
+<div class="topic"><h2>云南咖啡</h2>
+<div class="group">
+<div class="story">从一颗鲜果到一杯手冲，咖啡庄园开设采收体验课<small><span class="chip">资讯</span>山谷手记　·　06 月 18 日</small></div>
+<div class="story new"><span class="fresh">新增</span>云南小粒咖啡风味地图上线，按海拔寻找喜欢的味道<small><span class="chip">资讯</span>山谷手记　·　06 月 20 日</small></div>
+</div></div>
 </article>
 </main>
+<ol class="path" aria-label="使用步骤">
+<li><b>写一句话</b>多个话题用顿号隔开，也能写想排除的内容。</li>
+<li><b>自动查找</b>新闻、论文、开源项目和软件版本，按话题去重整理。</li>
+<li><b>在本机阅读</b>简报存成本地网页，下次查更新只看新增。</li>
+</ol>
 <footer><span>简报保存在本机。检索词发送到相关信息源，AI 默认关闭，启用后可能产生费用。</span><a href="https://github.com/{{repository}}/blob/main/docs/WINDOWS_APP.md">使用帮助 ↗</a></footer>
-</body></html>
+</div></body></html>

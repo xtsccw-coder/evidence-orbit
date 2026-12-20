@@ -213,3 +213,19 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(s.count('class="fresh"'), 3)
         for target in re.findall(r'(?:href="#|data-demo=")([^"]+)"', s.split("<script>")[0]):
             self.assertIn('id="' + target + '"', s)
+
+    def test_download_examples_match_reader(self):
+        landing = (Path(__file__).resolve().parents[1] / "site/download.html").read_text(encoding="utf-8")
+        reader = demo.preview()
+        cards = re.findall(r'<div class="story( new)?">(.*?)<small>(.*?)</small></div>', landing)
+        self.assertTrue(cards)
+        for is_new, heading, meta in cards:
+            title = re.sub(r"<[^>]+>新增</span>", "", heading)
+            with self.subTest(title=title):
+                article = next(a for a in re.findall(r"<article>(.*?)</article>", reader) if title in a)
+                self.assertEqual(bool(is_new), 'class="fresh"' in article)
+                self.assertEqual(bool(is_new), 'class="fresh"' in heading)
+                kind, source, month, day = re.fullmatch(
+                    r"<span[^>]*>([^<]+)</span>(.+?)\s*·\s*(\d+) 月 (\d+) 日", meta
+                ).groups()
+                self.assertIn(f"{kind} · {source} · 2026-{month}-{day}</small>", article)

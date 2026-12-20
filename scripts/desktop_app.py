@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 import queue
 import sys
@@ -23,11 +24,15 @@ from scripts.briefing import (
     reports_dir,
     time_request,
 )
+from scripts.form_view import FormView
 from scripts.history_dialog import HistoryDialog
 from scripts.model_dialog import ModelDialog
 
-INK, DIM, ACCENT = "#172f34", "#52686d", "#006e60"
-PAPER, BG, RULE = "#ffffff", "#f3f6f5", "#cbd9d7"
+INK, DIM, ACCENT = "#1c2f31", "#5b6c6a", "#1f6b5c"
+PAPER, BG, RULE = "#fffefa", "#f4f3ec", "#dde2d8"
+TINT, FIELD, FAINT = "#e7f0e9", "#fbfbf6", "#606e6b"
+AMBER, AMBER_INK, AMBER_TINT = "#d29848", "#8f5418", "#f6e9d4"
+HOVER, MUTED, WARN = "#17574b", "#a7c2b9", "#96451b"
 FONT = "Microsoft YaHei UI" if sys.platform == "win32" else "TkDefaultFont"
 
 
@@ -39,6 +44,36 @@ def open_file(path):
             raise OSError()
     except OSError:
         messagebox.showinfo("请手动打开", f"请在文件管理器中打开\n{path}")
+
+
+class OrbitButton(tk.Button):
+    """Flat button that repaints its fill on hover and when disabled."""
+
+    def __init__(self, parent, colors, **options):
+        self.colors = colors
+        self.hovering = False
+        super().__init__(parent, **options)
+        self.bind("<Enter>", lambda _: self.hover(True), add="+")
+        self.bind("<Leave>", lambda _: self.hover(False), add="+")
+        self.paint()
+
+    def hover(self, inside):
+        self.hovering = inside
+        self.paint()
+
+    def paint(self):
+        normal, hover, disabled = self.colors
+        state = str(self.cget("state"))
+        fill = disabled if state == "disabled" else hover if self.hovering else normal
+        super().configure(bg=fill)
+
+    def configure(self, cnf=None, **options):
+        result = super().configure(cnf, **options)
+        if "state" in options or (isinstance(cnf, dict) and "state" in cnf):
+            self.paint()
+        return result
+
+    config = configure
 
 
 class App:
@@ -58,38 +93,29 @@ class App:
         icon = Path(__file__).with_name("orbit.ico")
         if sys.platform == "win32" and icon.exists():
             root.iconbitmap(str(icon))
-        style = ttk.Style(root)
-        style.theme_use("clam")
-        style.configure(
-            "Orbit.Horizontal.TProgressbar",
-            troughcolor="#e2eeeb",
-            bordercolor="#e2eeeb",
-            lightcolor=ACCENT,
-            darkcolor=ACCENT,
-            background=ACCENT,
-            thickness=6,
-        )
-        wrap = tk.Frame(root, bg=BG, padx=26, pady=20)
+        self.scale = max(1.0, root.winfo_fpixels("1i") / 96)
+        self.theme(root)
+        wrap = tk.Frame(root, bg=BG, padx=26, pady=18)
         wrap.pack(fill="both", expand=True)
         top = tk.Frame(wrap, bg=BG)
         top.pack(fill="x", pady=(0, 14))
-        mark = tk.Canvas(top, width=36, height=36, bg=BG, highlightthickness=0)
-        mark.pack(side="left", padx=(0, 10))
-        mark.create_oval(3, 3, 33, 33, outline=ACCENT, width=2)
-        mark.create_oval(12, 12, 24, 24, fill=ACCENT, outline="")
-        mark.create_oval(25, 3, 33, 11, fill="#d78c2c", outline=BG, width=1)
-        self.label(top, "证据轨道", 16, INK, True).pack(side="left")
-        self.label(top, "EVIDENCE ORBIT", 9, DIM, True).pack(side="left", padx=12)
+        self.logo(top).pack(side="left", padx=(0, 10))
+        self.label(top, "证据轨道", 15, INK, True).pack(side="left")
+        self.label(top, "EVIDENCE ORBIT", 8, FAINT, True).pack(side="left", padx=10, pady=(3, 0))
         self.history = self.button(top, "历史简报", self.show_history, False)
         self.history.pack(side="right")
         self.licenses = Path(__file__).with_name("licenses.txt")
         if self.licenses.is_file():
-            self.button(top, "关于", self.about, False).pack(side="right")
-        body = tk.Frame(wrap, bg=PAPER, padx=22, pady=18, highlightbackground=RULE, highlightthickness=1)
-        body.pack(fill="both", expand=True)
-        self.label(body, "想查什么？", 18, INK, True).pack(anchor="w")
+            self.button(top, "关于", self.about, False, quiet=True).pack(side="right", padx=(0, 6))
+        panel = tk.Frame(wrap, bg=PAPER, highlightbackground=RULE, highlightthickness=1)
+        panel.pack(fill="both", expand=True)
+        self.form = FormView(panel, PAPER)
+        self.form.pack(fill="both", expand=True)
+        body = self.form.content
+        body.configure(padx=24)
+        self.label(body, "想查什么？", 17, INK, True).pack(anchor="w", pady=(20, 0))
         self.label(body, "多个话题用顿号隔开，也可以写想排除的内容。", 10, DIM).pack(
-            anchor="w", pady=(4, 12)
+            anchor="w", pady=(2, 12)
         )
         self.input = tk.Text(
             body,
@@ -97,13 +123,16 @@ class App:
             height=3,
             wrap="word",
             font=(FONT, 12),
-            bg="#fafcfc",
+            bg=FIELD,
             fg=INK,
+            insertbackground=INK,
+            selectbackground="#cfe5db",
+            selectforeground=INK,
             relief="flat",
             padx=12,
             pady=10,
             highlightthickness=1,
-            highlightbackground="#b4c7c4",
+            highlightbackground="#cfd8d0",
             highlightcolor=ACCENT,
             undo=True,
         )
@@ -112,14 +141,15 @@ class App:
         self.input.bind("<Control-Return>", self.shortcut)
         self.input.bind("<Tab>", self.advance)
         self.hint = self.label(body, "比如「最近一周的城市骑行、云南咖啡，不要广告」", 10, DIM)
-        self.hint.pack(anchor="w", pady=(8, 10))
-        self.compare = tk.Frame(body, bg="#e8f4ef")
-        self.clear_compare = self.button(self.compare, "取消对比", self.unfollow, False)
+        self.hint.pack(anchor="w", pady=(8, 12))
+        self.compare = tk.Frame(body, bg=TINT, padx=10, pady=4)
+        self.clear_compare = self.button(self.compare, "取消对比", self.unfollow, False, quiet=True)
         self.clear_compare.pack(side="right")
+        self.ring(self.compare, AMBER).pack(side="left")
         self.compare_text = self.label(self.compare, "", 9, ACCENT)
         self.compare_text.pack(side="left", padx=8)
         self.anchor = options = tk.Frame(body, bg=PAPER)
-        options.pack(fill="x", pady=(0, 10))
+        options.pack(fill="x", pady=(0, 14))
         self.period = ttk.Combobox(
             options,
             values=("近 1 天", "近 3 天", "近 7 天", "近 30 天", "近 90 天"),
@@ -147,53 +177,176 @@ class App:
             bg=PAPER,
             activebackground=PAPER,
             fg=INK,
+            activeforeground=ACCENT,
+            selectcolor=FIELD,
+            highlightthickness=1,
+            highlightbackground=PAPER,
+            highlightcolor=ACCENT,
+            cursor="hand2",
             font=(FONT, 10),
         )
-        self.switch.pack(side="left", padx=(16, 4))
+        self.switch.pack(side="left", padx=(16, 6))
         self.settings = self.button(options, "模型设置", self.setup, False)
         self.settings.pack(side="right")
-        self.mode = self.label(options, "免费模式", 9, DIM)
+        self.mode = self.label(options, "免费模式", 9, ACCENT)
+        self.mode.configure(bg=TINT, padx=8, pady=1)
         self.mode.pack(side="left")
         if restore_error:
-            self.mode.configure(text="请重新设置模型")
-        self.run_button = self.button(body, "开始生成简报", self.start, True)
+            self.mode.configure(text="请重新设置模型", fg=WARN, bg=AMBER_TINT)
+        # Keep the primary action visible even when the fields need to scroll.
+        actions = tk.Frame(panel, bg=PAPER)
+        actions.pack(side="bottom", before=self.form, fill="x", padx=24, pady=(0, 20))
+        self.run_button = self.button(actions, "开始生成简报", self.start, True)
+        self.run_button.configure(pady=10)
         self.run_button.pack(fill="x")
-        self.privacy = self.label(body, "搜索时会把关键词发给相关网站，请勿填写个人信息。", 9, DIM)
-        self.privacy.pack(anchor="w", pady=(9, 0))
+        self.privacy = self.label(actions, "搜索时会把关键词发给相关网站，请勿填写个人信息。", 9, DIM)
+        self.privacy.pack(anchor="w", pady=(10, 0))
         info = tk.Frame(wrap, bg=BG)
-        info.pack(side="bottom", before=body, fill="x", pady=(14, 0))
+        info.pack(side="bottom", before=panel, fill="x", pady=(14, 0))
         self.status = self.label(info, "简报会保存在这台电脑上。", 10, INK, True)
         self.status.pack(anchor="w")
         self.bar = ttk.Progressbar(info, maximum=100, style="Orbit.Horizontal.TProgressbar")
-        self.bar.pack(fill="x", pady=(8, 6))
+        self.bar.pack(fill="x", pady=(8, 8))
         tools = tk.Frame(info, bg=BG)
         tools.pack(fill="x")
-        self.toggle = self.button(tools, "▸  进阶信息", self.expand, False)
+        self.toggle = self.button(tools, "▸  进阶信息", self.expand, False, quiet=True)
         self.toggle.pack(side="left")
-        self.stop_button = self.button(tools, "停止生成", self.stop, False)
+        self.stop_button = self.button(tools, "停止生成", self.stop, False, tone=WARN)
         self.skip_button = self.button(tools, "跳过摘要，直接保存", self.skip_notes, False)
         self.reader = self.button(tools, "打开阅读站  ↗", self.open_report, True)
         self.log = scrolledtext.ScrolledText(
             info,
             state="disabled",
-            height=5,
+            height=2 if root.winfo_screenheight() < 650 * self.scale else 5,
             width=54,
             wrap="word",
             font=(FONT, 9),
-            bg="#e5edeb",
-            fg=INK,
+            bg="#eef0e9",
+            fg=DIM,
             relief="flat",
-            padx=8,
-            pady=6,
+            highlightthickness=1,
+            highlightbackground=RULE,
+            padx=10,
+            pady=8,
         )
         self.input.focus_set()
         self.input.edit_modified(False)
         self.run_button.configure(state="disabled")
-        root.update_idletasks()
-        w, h = root.winfo_reqwidth(), root.winfo_reqheight()
-        root.minsize(min(w, root.winfo_screenwidth() - 32), min(h, root.winfo_screenheight() - 80))
+        self.form.fit()
         root.bind("<Configure>", self.resize)
         self.timer = root.after(80, self.poll)
+
+    def theme(self, root):
+        style = ttk.Style(root)
+        style.theme_use("clam")
+        style.configure(
+            "Orbit.Horizontal.TProgressbar",
+            troughcolor="#e3e8df",
+            bordercolor="#e3e8df",
+            lightcolor=ACCENT,
+            darkcolor=ACCENT,
+            background=ACCENT,
+            thickness=round(5 * self.scale),
+        )
+        style.configure(
+            "TCombobox",
+            fieldbackground=PAPER,
+            background=PAPER,
+            foreground=INK,
+            bordercolor=RULE,
+            lightcolor=PAPER,
+            darkcolor=PAPER,
+            arrowcolor=ACCENT,
+            padding=(8, 4),
+        )
+        style.map(
+            "TCombobox",
+            fieldbackground=[("disabled", BG), ("readonly", PAPER)],
+            background=[("disabled", BG), ("active", TINT), ("readonly", PAPER)],
+            foreground=[("disabled", FAINT)],
+            selectbackground=[("readonly", PAPER), ("!readonly", "#cfe5db")],
+            selectforeground=[("readonly", INK), ("!readonly", INK)],
+            bordercolor=[("focus", ACCENT), ("hover", "#bccbc2")],
+            arrowcolor=[("disabled", FAINT)],
+        )
+        style.configure(
+            "TEntry",
+            fieldbackground=FIELD,
+            foreground=INK,
+            bordercolor="#cfd8d0",
+            lightcolor=FIELD,
+            darkcolor=FIELD,
+            insertcolor=INK,
+            padding=(8, 5),
+        )
+        style.map(
+            "TEntry",
+            bordercolor=[("focus", ACCENT)],
+            fieldbackground=[("disabled", BG), ("readonly", BG)],
+            foreground=[("disabled", FAINT)],
+        )
+        style.configure(
+            "Treeview.Heading",
+            background=BG,
+            foreground=DIM,
+            bordercolor=RULE,
+            lightcolor=BG,
+            darkcolor=BG,
+            relief="flat",
+            padding=(8, 6),
+            font=(FONT, 9, "bold"),
+        )
+        style.map("Treeview.Heading", background=[("active", TINT)])
+        style.configure(
+            "Vertical.TScrollbar",
+            background="#e3e8df",
+            troughcolor=PAPER,
+            bordercolor=PAPER,
+            lightcolor="#e3e8df",
+            darkcolor="#e3e8df",
+            arrowcolor=DIM,
+        )
+        style.map("Vertical.TScrollbar", background=[("active", RULE)])
+        root.option_add("*TCombobox*Listbox.background", PAPER)
+        root.option_add("*TCombobox*Listbox.foreground", INK)
+        root.option_add("*TCombobox*Listbox.selectBackground", TINT)
+        root.option_add("*TCombobox*Listbox.selectForeground", INK)
+        root.option_add("*TCombobox*Listbox.font", f"{{{FONT}}} 10")
+
+    def logo(self, parent):
+        # Same mark as orbit.ico: rounded tile, tilted orbit, core and amber satellite.
+        size = round(32 * self.scale)
+        k = size / 36
+        mark = tk.Canvas(parent, width=size, height=size, bg=parent.cget("bg"), highlightthickness=0)
+        r, e = 9 * k, size
+        tile = (
+            (r, 0), (r, 0), (e - r, 0), (e - r, 0), (e, 0), (e, r), (e, r), (e, e - r), (e, e - r),
+            (e, e), (e - r, e), (e - r, e), (r, e), (r, e), (0, e), (0, e - r), (0, e - r), (0, r),
+            (0, r), (0, 0),
+        )  # fmt: skip
+        mark.create_polygon(tile, smooth=True, fill=ACCENT, outline="")
+        angle = math.radians(-35)
+        orbit = []
+        for step in range(0, 361, 10):
+            t = math.radians(step)
+            x, y = 15 * k * math.cos(t), 8 * k * math.sin(t)
+            orbit += [
+                18 * k + x * math.cos(angle) - y * math.sin(angle),
+                18 * k + x * math.sin(angle) + y * math.cos(angle),
+            ]
+        mark.create_line(orbit, smooth=True, fill=PAPER, width=max(1.0, 1.6 * k))
+        mark.create_oval(12.5 * k, 12.5 * k, 23.5 * k, 23.5 * k, fill=PAPER, outline="")
+        mark.create_oval(
+            21.3 * k, 3.8 * k, 28.7 * k, 11.2 * k, fill="#e2a656", outline=ACCENT, width=max(1.0, 1.6 * k)
+        )
+        return mark
+
+    def ring(self, parent, color):
+        size = round(12 * self.scale)
+        width = max(1.5, 2 * self.scale)
+        node = tk.Canvas(parent, width=size, height=size, bg=parent.cget("bg"), highlightthickness=0)
+        node.create_oval(width, width, size - width, size - width, outline=color, width=width)
+        return node
 
     def label(self, parent, text, size, color, bold=False):
         return tk.Label(
@@ -207,28 +360,37 @@ class App:
             wraplength=575,
         )
 
-    def button(self, parent, text, command, primary):
-        return tk.Button(
+    def button(self, parent, text, command, primary, *, quiet=False, tone=None):
+        base = parent.cget("bg")
+        ink = tone or ACCENT
+        fill = base if primary or quiet else "#edf2ec"
+        hover = HOVER if primary else "#d8e7dd" if base == TINT or not quiet else TINT
+        return OrbitButton(
             parent,
+            (ACCENT, hover, MUTED) if primary else (fill, hover, base),
             text=text,
             command=command,
             relief="flat",
+            overrelief="flat",
             bd=0,
-            highlightthickness=1,
+            highlightthickness=2 if primary else 1,
+            highlightbackground=base if primary or quiet else "#d3dcd4",
+            highlightcolor=INK if primary else ACCENT,
             cursor="hand2",
-            padx=12,
+            padx=16 if primary else 12,
             pady=8 if primary else 5,
             font=(FONT, 11 if primary else 10, "bold" if primary else "normal"),
-            bg=ACCENT if primary else parent.cget("bg"),
-            fg="white" if primary else ACCENT,
-            disabledforeground="#bbd5cf",
-            activebackground="#0c514a" if primary else "#e4eeea",
-            activeforeground="white" if primary else INK,
+            fg="white" if primary else ink,
+            disabledforeground="#eef4f1" if primary else "#aab7b3",
+            activebackground=HOVER if primary else hover,
+            activeforeground="white" if primary else ink,
         )
 
     def resize(self, event):
         if event.widget == self.root:
-            self.hint.configure(wraplength=max(180, event.width - 110))
+            self.hint.configure(wraplength=max(180, event.width - 132))
+            self.privacy.configure(wraplength=max(180, event.width - 110))
+            self.root.after_idle(self.form.layout)
             self.status.configure(wraplength=max(180, event.width - 60))
 
     def set_days(self, days):
@@ -244,6 +406,7 @@ class App:
     def unfollow(self):
         self.baseline = None
         self.compare.pack_forget()
+        self.root.after_idle(self.form.layout)
         self.reset_result()
 
     def follow_up(self, report):
@@ -257,6 +420,7 @@ class App:
         self.baseline = report
         self.compare_text.configure(text=f"对比 {report.when} · 请重新填写排除词")
         self.compare.pack(before=self.anchor, fill="x", pady=(0, 8))
+        self.root.after_idle(self.form.layout)
         self.input.focus_set()
         self.input.mark_set("insert", "end-1c")
         self.status.configure(text="可以修改话题。生成后，简报会标出新增内容。")
@@ -276,17 +440,31 @@ class App:
             self.setup()
             return
         if self.enabled.get():
-            self.mode.configure(text=self.model["provider"], fg=ACCENT)
+            self.mode.configure(text=self.model["provider"], fg=AMBER_INK, bg=AMBER_TINT)
             self.privacy.configure(text="搜索词会发给相关网站。AI 服务会收到输入、标题和短摘，可能收费。")
         else:
-            self.mode.configure(text="免费模式", fg=DIM)
+            self.mode.configure(text="免费模式", fg=ACCENT, bg=TINT)
             self.privacy.configure(text="搜索时会把关键词发给相关网站，请勿填写个人信息。")
 
     def about(self):
         dialog = tk.Toplevel(self.root)
-        dialog.title("证据轨道 · 0.6.8")
-        self.label(dialog, "证据轨道  /  Evidence Orbit     0.6.8", 13, INK, True).pack(padx=20, pady=14)
-        box = scrolledtext.ScrolledText(dialog, width=72, height=19, wrap="word", font=(FONT, 10))
+        dialog.title("证据轨道 · 0.7.0")
+        dialog.configure(bg=PAPER)
+        self.label(dialog, "证据轨道  /  Evidence Orbit     0.7.0", 13, INK, True).pack(padx=20, pady=14)
+        box = scrolledtext.ScrolledText(
+            dialog,
+            width=72,
+            height=19,
+            wrap="word",
+            font=(FONT, 10),
+            bg=FIELD,
+            fg=INK,
+            relief="flat",
+            highlightthickness=1,
+            highlightbackground=RULE,
+            padx=10,
+            pady=8,
+        )
         box.pack(fill="both", expand=True, padx=18, pady=(0, 18))
         box.insert("end", self.licenses.read_text(encoding="utf-8"))
         box.configure(state="disabled")
@@ -321,6 +499,7 @@ class App:
         except UserError as exc:
             self.hint.configure(text=str(exc), fg=DIM)
             self.run_button.configure(state="disabled")
+        self.root.after_idle(self.form.layout)
 
     def expand(self):
         self.details_open = not self.details_open
@@ -330,7 +509,7 @@ class App:
             self.log.pack_forget()
         self.toggle.configure(text="▾  收起进阶信息" if self.details_open else "▸  进阶信息")
         self.root.update_idletasks()
-        h = min(self.root.winfo_screenheight() - 80, self.root.winfo_reqheight())
+        h = min(self.root.winfo_screenheight() - 100, self.root.winfo_reqheight())
         self.root.geometry(f"{self.root.winfo_width()}x{h}")
 
     def add_log(self, text):
@@ -349,14 +528,14 @@ class App:
         try:
             parse_request(text)
         except UserError as exc:
-            self.status.configure(text=str(exc), fg="#96451b")
+            self.status.configure(text=str(exc), fg=WARN)
             return
         days = int(self.period.get().split()[1])
         baseline = self.baseline
         control = self.active = RunControl()
         events = self.events = queue.Queue()
         self.started = time.monotonic()
-        self.stop_button.pack(side="right")
+        self.stop_button.pack(side="right", padx=(8, 0))
         self.clear_compare.configure(state="disabled")
         model = self.model if self.enabled.get() else None
         for widget in (self.period, self.switch, self.settings):
@@ -429,7 +608,7 @@ class App:
             if kind == "progress":
                 percent, hint, line = data
                 if percent == 80:
-                    self.skip_button.pack(side="right")
+                    self.skip_button.pack(side="right", padx=(8, 0))
                 elif percent > 80:
                     self.skip_button.pack_forget()
                 self.bar["value"] = percent
@@ -443,10 +622,10 @@ class App:
             if kind == "done":
                 self.report = data["path"]
                 self.status.configure(text=data["message"], fg=ACCENT)
-                self.reader.pack(side="right")
+                self.reader.pack(side="right", padx=(8, 0))
                 self.reader.focus_set()
             else:
-                self.status.configure(text=data[0], fg="#96451b")
+                self.status.configure(text=data[0], fg=WARN)
                 self.add_log(data[1])
                 self.bar["value"] = 0
                 self.run_button.configure(text="再试一次")

@@ -4,9 +4,14 @@ import queue
 import sys
 import threading
 import tkinter as tk
+from tkinter import font as tkfont
 from tkinter import ttk
 
 from scripts import ai
+from scripts.form_view import FormView
+
+INK, DIM, ACCENT = "#1c2f31", "#5b6c6a", "#1f6b5c"
+PAPER, RULE, TINT, FIELD = "#fffefa", "#dde2d8", "#e7f0e9", "#fbfbf6"
 
 
 class ModelDialog:
@@ -14,13 +19,15 @@ class ModelDialog:
         self.app = app
         w = self.window = tk.Toplevel(app.root)
         w.title("智能整理 · 模型设置")
-        w.configure(bg="white")
+        w.configure(bg=PAPER)
         w.transient(app.root)
         w.protocol("WM_DELETE_WINDOW", self.close)
         w.bind("<Escape>", lambda _: self.close())
-        box = tk.Frame(w, bg="white", padx=22, pady=16)
-        box.pack(fill="both", expand=True)
-        box.columnconfigure(1, weight=1)
+        self.form = FormView(w, PAPER)
+        self.form.pack(fill="both", expand=True)
+        box = self.form.content
+        box.configure(padx=24, pady=14)
+        box.columnconfigure(2, weight=1)
         self.pending = queue.Queue()
         self.version = 0
         self.busy = False
@@ -31,61 +38,87 @@ class ModelDialog:
         self.name = tk.StringVar(w)
         self.save = tk.BooleanVar(w, app.remembered)
         font = app.input.cget("font")
+        scale = getattr(app, "scale", 1.0)
+        family = tkfont.Font(root=w, font=font).actual("family")
 
-        def label(text, row):
-            app.label(box, text, 10, "#52686d").grid(row=row, column=0, sticky="w", padx=(0, 10), pady=7)
+        def step(row, number, title, hint):
+            # Numbered nodes keep service, address, key, model and test visually separate.
+            size = round(22 * scale)
+            edge = 1.5 * scale
+            node = tk.Canvas(box, width=size, height=size, bg=PAPER, highlightthickness=0)
+            node.create_oval(edge, edge, size - edge, size - edge, outline=ACCENT, width=max(1.0, edge))
+            node.create_text(size / 2, size / 2, text=str(number), fill=ACCENT, font=(family, 8, "bold"))
+            node.grid(row=row, column=0, sticky="w", padx=(0, 10), pady=6)
+            cell = tk.Frame(box, bg=PAPER)
+            app.label(cell, title, 10, INK, True).pack(anchor="w")
+            note = app.label(cell, hint, 9, DIM)
+            note.configure(wraplength=round(150 * scale))
+            note.pack(anchor="w")
+            cell.grid(row=row, column=1, sticky="w", padx=(0, 16), pady=6)
 
-        app.label(box, "选择整理简报的模型", 15, "#172f34", True).grid(
-            row=0, column=0, columnspan=3, sticky="w"
+        app.label(box, "选择整理简报的模型", 15, INK, True).grid(
+            row=0, column=0, columnspan=4, sticky="w"
         )
-        app.label(
+        intro = app.label(
             box,
             "AI 会根据你的输入、标题和短摘写摘要。Magpie 也可能把内容转发到云端。测试和使用都可能收费。",
             10,
-            "#52686d",
-        ).grid(row=1, column=0, columnspan=3, sticky="ew", pady=(4, 12))
-        label("服务", 2)
+            DIM,
+        )
+        intro.configure(wraplength=round(500 * scale))
+        intro.grid(row=1, column=0, columnspan=4, sticky="ew", pady=(4, 12))
+        step(2, 1, "服务", "Magpie、本机或云端模型")
         self.service = ttk.Combobox(
             box, textvariable=self.provider, values=list(ai.PRESETS), state="readonly", font=font
         )
-        self.service.grid(row=2, column=1, columnspan=2, sticky="ew")
+        self.service.grid(row=2, column=2, columnspan=2, sticky="ew")
         self.service.bind("<<ComboboxSelected>>", lambda _: self.choose())
-        label("接口地址", 3)
+        step(3, 2, "接口地址", "预设服务会自动填写")
         self.endpoint = ttk.Entry(box, textvariable=self.address, width=34, font=font)
-        self.endpoint.grid(row=3, column=1, columnspan=2, sticky="ew")
-        label("API Key", 4)
+        self.endpoint.grid(row=3, column=2, columnspan=2, sticky="ew")
+        step(4, 3, "API 密钥", "云端服务需要填写")
         self.secret = ttk.Entry(box, textvariable=self.key, show="•", font=font)
-        self.secret.grid(row=4, column=1, columnspan=2, sticky="ew")
-        label("模型", 5)
+        self.secret.grid(row=4, column=2, columnspan=2, sticky="ew")
+        step(5, 4, "模型", "获取列表或直接填写")
         self.combo = ttk.Combobox(box, textvariable=self.name, width=30, font=font)
-        self.combo.grid(row=5, column=1, sticky="ew")
+        self.combo.grid(row=5, column=2, sticky="ew")
         self.refresh = app.button(box, "获取模型", lambda: self.run("list"), False)
-        self.refresh.grid(row=5, column=2)
-        self.status = app.label(box, "", 10, "#006e60")
-        self.status.grid(row=6, column=0, columnspan=3, sticky="ew", pady=(6, 10))
+        self.refresh.grid(row=5, column=3, sticky="ew", padx=(8, 0))
+        step(6, 5, "测试连接", "确认能连上，可能计费")
+        self.test = app.button(box, "测试连接", lambda: self.run("test"), False)
+        self.test.grid(row=6, column=2, sticky="w")
+        report = tk.Frame(box, bg=TINT, padx=12, pady=8)
+        report.grid(row=7, column=1, columnspan=3, sticky="ew", pady=(6, 0))
+        self.status = app.label(report, "", 10, ACCENT)
+        self.status.configure(wraplength=round(470 * scale))
+        self.status.pack(anchor="w", fill="x")
+        self.status.bind("<Configure>", self.form.layout)
         check = tk.Checkbutton(
             box,
             text="在本机记住设置（Windows 当前账户加密）",
             variable=self.save,
-            bg="white",
-            activebackground="white",
+            bg=PAPER,
+            activebackground=PAPER,
+            fg=INK,
+            selectcolor=FIELD,
+            cursor="hand2",
             font=app.hint.cget("font"),
         )
-        check.grid(row=7, column=0, columnspan=3, sticky="w")
+        check.grid(row=8, column=1, columnspan=3, sticky="w", pady=(12, 0))
         if sys.platform != "win32":
             check.configure(state="disabled")
-        bottom = tk.Frame(box, bg="white")
-        bottom.grid(row=8, column=0, columnspan=3, sticky="ew", pady=(12, 0))
-        app.button(bottom, "清除设置", self.clear, False).pack(side="left")
+        bottom = tk.Frame(w, bg=PAPER)
+        bottom.pack(side="bottom", before=self.form, fill="x", padx=24, pady=(0, 18))
+        tk.Frame(bottom, bg=RULE, height=1).pack(fill="x", pady=(0, 14))
+        app.button(bottom, "清除设置", self.clear, False, quiet=True).pack(side="left")
         self.apply = app.button(bottom, "使用这个模型", self.accept, True)
         self.apply.pack(side="right")
-        self.test = app.button(bottom, "测试连接", lambda: self.run("test"), False)
-        self.test.pack(side="right", padx=6)
         self.address.trace_add("write", self.address_changed)
         self.key.trace_add("write", self.invalidate)
         self.name.trace_add("write", self.invalidate)
         self.timer = w.after(80, self.poll)
         self.choose(old)
+        self.form.fit()
         w.grab_set()
 
     def invalidate(self, *args):

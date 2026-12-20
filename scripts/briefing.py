@@ -294,7 +294,7 @@ def _request(provider, topic, days):
     req = http.Request(
         address,
         headers={
-            "User-Agent": "EvidenceOrbit/0.6.8",
+            "User-Agent": "EvidenceOrbit/0.7.0",
             "Accept": "application/json"
             if provider in providers.KINDS
             else "application/rss+xml, application/xml, text/xml",

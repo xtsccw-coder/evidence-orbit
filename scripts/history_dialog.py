@@ -5,9 +5,14 @@ from __future__ import annotations
 import queue
 import threading
 import tkinter as tk
+from tkinter import font as tkfont
 from tkinter import ttk
 
 from scripts import history
+from scripts.form_view import fit_window
+
+INK, DIM, ACCENT = "#1c2f31", "#5b6c6a", "#1f6b5c"
+PAPER, RULE = "#fffefa", "#dde2d8"
 
 
 class HistoryDialog:
@@ -18,34 +23,39 @@ class HistoryDialog:
         self.stop = threading.Event()
         w = self.window = tk.Toplevel(app.root)
         w.title("历史简报 · 证据轨道")
-        w.configure(bg="white")
+        w.configure(bg=PAPER)
         w.transient(app.root)
         w.protocol("WM_DELETE_WINDOW", self.close)
         w.bind("<Escape>", lambda _: self.close())
-        frame = tk.Frame(w, padx=20, pady=16, bg="white")
+        frame = tk.Frame(w, padx=24, pady=18, bg=PAPER)
         frame.pack(fill="both", expand=True)
-        app.label(frame, "历史简报", 15, "#172f34", True).pack(anchor="w")
-        app.label(
-            frame, "按话题或日期查找，双击打开。查更新时可以先修改话题，再开始检索。", 10, "#52686d"
-        ).pack(anchor="w", pady=(5, 10))
+        app.label(frame, "历史简报", 15, INK, True).pack(anchor="w")
+        app.label(frame, "按话题或日期查找，双击打开。查更新时可以先修改话题，再开始检索。", 10, DIM).pack(
+            anchor="w", pady=(4, 12)
+        )
         self.term = tk.StringVar(w)
-        entry = ttk.Entry(frame, textvariable=self.term, font=app.input.cget("font"))
-        entry.pack(fill="x", pady=(0, 12))
+        search = tk.Frame(frame, bg=PAPER)
+        search.pack(fill="x", pady=(0, 12))
+        app.label(search, "查找", 10, DIM).pack(side="left", padx=(0, 10))
+        entry = ttk.Entry(search, textvariable=self.term, font=app.input.cget("font"))
+        entry.pack(side="left", fill="x", expand=True)
         entry.focus_set()
         entry.bind("<Return>", lambda _: self.open())
-        row = tk.Frame(frame, bg="white")
-        row.pack(fill="both", expand=True)
+        row = tk.Frame(frame, bg=PAPER, highlightbackground=RULE, highlightthickness=1)
         style = ttk.Style(w)
         style.configure(
             "History.Treeview",
             rowheight=max(36, round(w.winfo_fpixels("0.32i"))),
             font=app.hint.cget("font"),
-            foreground="#172f34",
-            background="white",
-            fieldbackground="white",
+            foreground=INK,
+            background=PAPER,
+            fieldbackground=PAPER,
+            bordercolor=PAPER,
+            lightcolor=PAPER,
+            darkcolor=PAPER,
         )
         style.map(
-            "History.Treeview", background=[("selected", "#d7efe8")], foreground=[("selected", "#064a42")]
+            "History.Treeview", background=[("selected", "#dcece3")], foreground=[("selected", "#124c41")]
         )
         self.tree = ttk.Treeview(
             row,
@@ -55,9 +65,18 @@ class HistoryDialog:
             selectmode="browse",
             height=8,
         )
-        for col, label, width in (("topic", "话题", 275), ("date", "生成时间", 166), ("size", "条数", 54)):
+        font = tkfont.Font(root=w, font=app.hint.cget("font"))
+        date_width = max(166, font.measure("2000-12-31 23:59") + 20)
+        count_width = max(54, font.measure("条数") + 20)
+        for col, label, width in (
+            ("topic", "话题", round(275 * app.scale)),
+            ("date", "生成时间", date_width),
+            ("size", "条数", count_width),
+        ):
             self.tree.heading(col, text=label, anchor="w")
-            self.tree.column(col, width=width, stretch=col == "topic", anchor="w")
+            self.tree.column(
+                col, width=width, minwidth=80 if col == "topic" else width, stretch=col == "topic", anchor="w"
+            )
         scroll = ttk.Scrollbar(row, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=scroll.set)
         scroll.pack(side="right", fill="y")
@@ -65,11 +84,12 @@ class HistoryDialog:
         self.tree.bind("<Double-1>", lambda e: self.open() if self.tree.identify_row(e.y) else None)
         self.tree.bind("<Return>", lambda _: self.open())
         self.tree.bind("<<TreeviewSelect>>", lambda _: self.describe())
-        self.info = app.label(frame, "正在读取本机简报…", 10, "#52686d")
-        self.info.pack(anchor="w", pady=10)
-        bottom = tk.Frame(frame, bg="white")
-        bottom.pack(fill="x")
-        app.button(bottom, "打开文件夹", lambda: open_file(app.folder), False).pack(side="left")
+        self.info = app.label(frame, "正在读取本机简报…", 10, DIM)
+        bottom = tk.Frame(frame, bg=PAPER)
+        bottom.pack(side="bottom", fill="x")
+        self.info.pack(side="bottom", anchor="w", pady=(10, 12))
+        row.pack(fill="both", expand=True)
+        app.button(bottom, "打开文件夹", lambda: open_file(app.folder), False, quiet=True).pack(side="left")
         self.read = app.button(bottom, "打开简报", self.open, True)
         self.read.pack(side="right")
         self.follow = app.button(bottom, "用这些话题查更新", self.follow_up, False)
@@ -77,6 +97,8 @@ class HistoryDialog:
         self.read.configure(state="disabled")
         self.follow.configure(state="disabled")
         self.term.trace_add("write", lambda *_: self.render())
+        fit_window(w)
+        self.info.configure(wraplength=max(180, w.winfo_reqwidth() - 60))
         self.timer = w.after(50, self.poll)
         w.grab_set()
         threading.Thread(target=self.scan, daemon=True).start()

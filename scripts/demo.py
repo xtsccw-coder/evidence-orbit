@@ -61,7 +61,10 @@ def preview():
             }
         )
         details.append(
-            f'<dialog id="sample{i}"><strong>虚构原文示例 · {source}</strong><h2>{title}</h2><p>{body}</p><button>返回简报</button></dialog>'
+            f'<dialog id="sample{i}" aria-labelledby="sample{i}-title">'
+            f'<div class="dhead"><b class="kind" data-k="{kind}">{kind}</b><span>{source} · {date}</span></div>'
+            f'<h2 id="sample{i}-title">{title}</h2><p>{body}</p>'
+            f"<div class=\"dfoot\"><small>虚构原文示例，仅用于体验阅读站</small><button>返回简报</button></div></dialog>"
         )
     baseline = Report(
         Path("."),
@@ -102,8 +105,15 @@ def preview():
         .replace(
             "</style>",
             """
-dialog{width:min(90%,500px);padding:25px;background:var(--paper);color:var(--ink);border:0;border-radius:15px}
-dialog::backdrop{background:#0e262b88}
+dialog{width:min(92vw,520px);padding:20px 24px 16px;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:16px;box-shadow:0 18px 48px #0b1f1f30}
+dialog::backdrop{background:#0e262b80}
+dialog .dhead{display:flex;align-items:center;gap:9px;font-size:13px;color:var(--soft)}
+dialog h2{margin:10px 0 8px;font-size:20px;line-height:1.45}
+dialog h2:before{display:none}
+dialog p{margin:0 0 16px;line-height:1.85}
+dialog .dfoot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:12px;border-top:1px solid var(--divide)}
+dialog small{color:var(--faint);font-size:12px}
+dialog button{flex:none}
 </style>""",
         )
         .replace(
