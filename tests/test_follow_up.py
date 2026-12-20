@@ -1,0 +1,149 @@
+import re
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from scripts import briefing as b
+from scripts import demo, history, providers
+
+
+def item(title="云南咖啡", n=1, age=0):
+    return {
+        "title": title,
+        "url": f"https://example.org/story/{n}",
+        "source": "示例日报",
+        "date": "2026-06-01",
+        "stamp": time.time() - age * 86400 - 60,
+    }
+
+
+class RequestTests(unittest.TestCase):
+    def test_time_and_noise(self):
+        for text, topic, days in [
+            ("帮我看看这周的开源模型，有什么新消息？", "开源模型", 7),
+            ("给我看看最近三天的云南咖啡", "云南咖啡", 3),
+            ("想了解过去一个月的博物馆夜游活动", "博物馆夜游活动", 30),
+            ("近两周 AI 的最新进展", "AI", 14),
+            ("我想看一周内的杭州周末亲子游，最好是免费的", "杭州周末亲子游", 7),
+            ("最近7天有哪些关于人工智能的新闻？", "人工智能", 7),
+            ("今日头条", "今日头条", None),
+            ("本周末上海亲子展览", "本周末上海亲子展览", None),
+            ("Python 3.13", "Python 3.13", None),
+        ]:
+            with self.subTest(text=text):
+                self.assertEqual(b.time_request(text)[1], days)
+                self.assertEqual(b.parse_request(text), ([topic], []))
+        self.assertEqual(
+            b.parse_request("我想知道最近一周新能源车和固态电池有哪些进展，不看广告"),
+            (["新能源车", "固态电池"], ["广告"]),
+        )
+
+    def test_manual_override(self):
+        def fetch(provider, topic):
+            self.assertEqual(topic, "云南咖啡")
+            return [item(age=5)]
+
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(b.UserError):
+                b.generate("最近三天的云南咖啡", folder=Path(d), fetch=fetch)
+            report = b.generate("最近三天的云南咖啡", folder=Path(d), fetch=fetch, days=7)
+            self.assertEqual(history.inspect(report["path"]).days, 7)
+
+    def test_topic_mixups(self):
+        self.assertNotIn(("BBC World", ""), providers.routes("世界杯"))
+        self.assertFalse(b.relevance(item("世界各国文化交流活动开幕"), "世界杯", ""))
+        self.assertFalse(
+            b.relevance(
+                dict(item("Large data rooms model"), channel="Hacker News"), "开源大模型", "large model"
+            )
+        )
+        self.assertFalse(b.relevance(item("Coffee expo"), "云南咖啡", "Yunnan coffee"))
+        self.assertTrue(b.relevance(item("Yunnan coffee expo"), "云南咖啡", "Yunnan coffee"))
+
+    def test_fixed_feeds(self):
+        for topic, name in [("博物馆", "文化"), ("世界杯", "体育"), ("咖啡", "生活"), ("高考", "教育")]:
+            self.assertIn(("中新网·" + name, ""), providers.routes(topic))
+        self.assertEqual(b.publisher("www.chinanews.com.cn"), b.publisher("中国新闻网"))
+
+
+class HistoryTests(unittest.TestCase):
+    def test_round_trip(self):
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)
+            path = folder / "20260601-113000-000001.html"
+            path.write_text(b.page({"咖啡 & 茶": [item("茶 & 咖啡")]}, days=14), encoding="utf-8")
+            r = history.inspect(path)
+            self.assertEqual(r.topics, ("咖啡 & 茶",))
+            self.assertEqual((r.days, r.count), (14, 1))
+            self.assertFalse(r.is_new(item("茶、咖啡", 3)))
+            self.assertFalse(
+                r.is_new(dict(item("改了标题"), url="https://example.org/story/1?utm_medium=rss#link"))
+            )
+            self.assertTrue(r.is_new(item("咖啡新品", 2)))
+            s = b.page({"咖啡": [item("茶 & 咖啡"), item("咖啡新品", 2)]}, baseline=r)
+            self.assertEqual(s.count('class="fresh"'), 1)
+            self.assertIn("只看新增", s)
+            path.write_text(s, encoding="utf-8")
+            self.assertFalse(history.inspect(path).is_new(item("咖啡新品", 3)))
+
+    def test_legacy_and_unrelated(self):
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)
+            legacy = folder / "20260529-120000-000000.html"
+            legacy.write_text(
+                '<title>我的专题简报 · 证据轨道</title><section id="t1"><h2>开源软件</h2>'
+                '<article><a href="https://example.org/a" target="_blank">示例软件 <span>↗</span></a></article></section>',
+                encoding="utf-8",
+            )
+            (folder / "20260531-112200-000000.html").write_bytes(b"\xff")
+            (folder / "20260531-120000-000000.html").write_text("<p>other</p>")
+            (folder / "other.html").write_bytes(legacy.read_bytes())
+            reports = list(history.reports(folder))
+            self.assertEqual([x.path for x in reports], [legacy])
+            self.assertFalse(reports[0].is_new(item("示例软件")))
+
+    def test_cancel_during_fetch_and_save(self):
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)
+            for stage in ("fetch", "save"):
+                control = b.RunControl()
+
+                def fetch(*args, stage=stage, control=control):
+                    if stage == "fetch":
+                        control.stop()
+                    return [item()]
+
+                def progress(percent, *args, stage=stage, control=control):
+                    if stage == "save" and percent == 94:
+                        control.stop()
+
+                with self.assertRaises(b.Cancelled):
+                    b.generate("云南咖啡", progress, folder=folder, fetch=fetch, cancel=control)
+                self.assertFalse(list(folder.iterdir()))
+
+    def test_cancel_during_planning(self):
+        with tempfile.TemporaryDirectory() as d:
+            control = b.RunControl()
+
+            def plan(*args):
+                control.stop()
+                return {"云南咖啡": ""}, []
+
+            with (
+                patch("scripts.ai.plan", side_effect=plan),
+                patch.object(b, "download") as download,
+                self.assertRaises(b.Cancelled),
+            ):
+                b.generate("云南咖啡", folder=Path(d), model={"provider": "demo"}, cancel=control)
+            download.assert_not_called()
+
+    def test_demo(self):
+        s = demo.preview()
+        self.assertIn("虚构示例", s)
+        self.assertNotIn("example.org", s)
+        self.assertEqual(s.count('data-demo="'), 5)
+        self.assertEqual(s.count('class="fresh"'), 3)
+        for target in re.findall(r'(?:href="#|data-demo=")([^"]+)"', s.split("<script>")[0]):
+            self.assertIn('id="' + target + '"', s)

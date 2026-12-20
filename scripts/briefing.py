@@ -8,6 +8,7 @@ import ipaddress
 import os
 import re
 import tempfile
+import threading
 import time
 import unicodedata
 import urllib.parse as url
@@ -29,17 +30,104 @@ else:
 PROVIDERS = providers.NEWS
 
 
+class Cancelled(Exception):
+    """Stopped by the local reader."""
+
+
+class RunControl:
+    """Serialize stop requests with the last atomic step that publishes a file."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.stopped = False
+        self.saved = False
+
+    def stop(self):
+        with self.lock:
+            if self.saved:
+                return False
+            self.stopped = True
+            return True
+
+    def check(self):
+        if self.stopped:
+            raise Cancelled()
+
+    def publish(self, src, dest):
+        with self.lock:
+            self.check()
+            os.replace(src, dest)
+            self.saved = True
+
+
 class UserError(Exception):
     """Short, actionable message for the reader."""
+
+
+# A bounded rolling window. A date in prose is a suggestion, the UI can override it.
+PERIOD = re.compile(
+    r"(?:(?:最近|过去|近)\s*(?P<n>[0-9]{1,3}|一|两|二|三|四|五|六|七|八|九|十|十五|三十|六十|九十)\s*(?P<unit>天|日|周|个?月)"
+    r"|(?P<single>这周(?!末)|本周(?!末)|这一周(?!末)|这一个月|这个月|今天|今日)"
+    r"|(?P<within>一周|一个月|三个月|七天|三天|7天|30天|90天)(?=内))"
+    r"(?:以?内)?(?:的)?(?!无理由)"
+)
+NUMERALS = dict(zip("一二三四五六七八九十", range(1, 11)))
+NUMERALS.update({"十五": 15, "两": 2, "三十": 30, "六十": 60, "九十": 90})
+
+
+def time_request(text):
+    """Remove one unambiguous time qualifier, never numbers from a product name."""
+    raw = unicodedata.normalize("NFKC", text)
+    matches = list(PERIOD.finditer(raw))
+    if len(matches) != 1:
+        return raw, None
+    match = matches[0]
+    if match["single"]:
+        days = {"今天": 1, "今日": 1, "这周": 7, "这一周": 7, "本周": 7}.get(match["single"], 30)
+        if match["single"] == "今日" and raw[match.start() :].startswith("今日头条"):
+            return raw, None
+    elif match["within"]:
+        days = {
+            "一周": 7,
+            "一个月": 30,
+            "三个月": 90,
+            "七天": 7,
+            "三天": 3,
+            "7天": 7,
+            "30天": 30,
+            "90天": 90,
+        }[match["within"]]
+    else:
+        n = match["n"]
+        days = (int(n) if n.isdecimal() else NUMERALS[n]) * {"周": 7, "月": 30, "个月": 30}.get(
+            match["unit"], 1
+        )
+    if not 1 <= days <= 90:
+        return raw, None
+    return raw[: match.start()] + raw[match.end() :], days
 
 
 def parse_request(text):
     if not isinstance(text, str) or len(text) > 240:
         raise UserError("请用 240 个字以内描述你想看的内容。")
-    raw = unicodedata.normalize("NFKC", text).strip()
-    raw = re.sub(r"我只想关注|我想关注|我只想看|我希望了解|我只想了解|我想要看", "想看", raw)
-    if re.search(r"@|https?://|\d{11,}|(?:sk-|gh[pousr]_)[\w-]{10,}", raw, re.IGNORECASE):
+    if re.search(
+        r"@|https?://|\d{11,}|(?:sk-|gh[pousr]_)[\w-]{10,}",
+        unicodedata.normalize("NFKC", text),
+        re.IGNORECASE,
+    ):
         raise UserError("请只写公开话题，去掉邮箱、网址、长号码或密钥。")
+    raw = time_request(text)[0].strip()
+    raw = re.sub(
+        r"(?:请)?(?:帮我|给我)(?:看看|查一查|查一下|搜一下|找一下|追踪|搜索|查找|搜搜|整理一下|整理)",
+        "想看",
+        raw,
+    )
+    raw = re.sub(
+        r"(?:都?有哪些|有什(?:么|麼))(?:新的?|最新的?)?(?:消息|动态|进展|新闻|变化|成果|更新|突破|报道)(?=[?？!！。；,\n]|$)",
+        "",
+        raw,
+    )
+    raw = re.sub(r"我只想关注|我想关注|我只想看|我希望了解|我只想了解|我想要看", "想看", raw)
     positive, negative = [], []
     # A negative instruction lasts through a list, ending at a positive verb or sentence.
     neg = False
@@ -66,7 +154,7 @@ def parse_request(text):
                 )
                 continue
             part = re.sub(
-                r"^(最近|近期|最新|关于|一下|有关|我对|请给我|我希望|我只|我更|我也|我想|我$|想$|只想$|只想了解|想了解|但$|只$|请$|帮我$|同时$|也$|只要|仅看|看一下|查一下|I'd like to see |show me |news about )+",
+                r"^(最近|近期|最新|关于|有哪些|有什么|请推荐|推荐一下|一下|有关|我对|请给我|我希望|我只|我更|我也|我想|我$|想$|只想$|只想了解|想了解|但$|只$|请$|帮我$|同时$|也$|只要|仅看|看一下|查一下|I'd like to see |show me |news about )+",
                 "",
                 part.strip(),
                 flags=re.IGNORECASE,
@@ -80,7 +168,7 @@ def parse_request(text):
                 positive
                 and not neg
                 and re.fullmatch(
-                    r"(?:最好|尽量|希望|要求|必须|优先|只要|仅限)?(?:有代码的?|附代码|能下载的?|免费的?|中文的?|有源码的?|有原文的?|可商用的?|开源的?|近\d+天)",
+                    r"(?:最好|尽量|希望|要求|必须|优先|只要|仅限)?(?:是)?(?:有代码的?|附代码|能下载的?|免费的?|中文的?|有源码的?|有原文的?|可商用的?|开源的?|近\d+天)",
                     part,
                 )
             ):
@@ -130,7 +218,7 @@ def download(provider, topic, days=30):
     req = http.Request(
         address,
         headers={
-            "User-Agent": "EvidenceOrbit/0.4",
+            "User-Agent": "EvidenceOrbit/0.5",
             "Accept": "application/json"
             if provider in providers.KINDS
             else "application/rss+xml, application/xml, text/xml",
@@ -240,6 +328,20 @@ def relevance(row, topic, alt):
     title = row["title"].casefold()
     excerpt = row.get("excerpt", "").casefold()
     body = title + " " + excerpt
+    channel = row.get("channel", "")
+    if channel.startswith("中新网·") and topic == channel.split("·")[1]:
+        return 0.6
+    if "世界杯" in topic and not re.search(r"世界杯|world cup|fifa", body):
+        return 0
+    if (
+        "大模型" in topic
+        and channel in ("Hacker News", "GitHub", "Hugging Face")
+        and not re.search(
+            r"大模型|\bllms?\b|language[ -]models?|large[ -]models?|deepseek|chatgpt|llama|qwen|gemma|mistral|gpt[- ]?\d",
+            body,
+        )
+    ):
+        return 0
     if topic == "游戏" and row.get("channel") == "Steam":
         return 0.7
     if "骑行" in topic and not re.search(r"骑行|单车|自行车|骑游|骑友|cycling|bicycle", body):
@@ -287,6 +389,8 @@ def relevance(row, topic, alt):
         extra = {w for w in words - hits if contains(excerpt, w)}
         if not hits and (not extra or row.get("channel") not in ("GitHub", "Hugging Face")):
             continue
+        if query == alt and query.isascii() and len(words) >= 2 and len(hits | extra) < 2:
+            continue
         if len(words) >= 5 and len(hits | extra) < 2:
             continue
         score = max(score, (len(hits) + 0.55 * len(extra)) / len(words))
@@ -294,6 +398,8 @@ def relevance(row, topic, alt):
 
 
 def publisher(source):
+    if source in ("中国新闻网", "中新网", "中国新闻网客户端", "www.chinanews.com.cn", "www.chinanews.com"):
+        return "中新网"
     name = re.sub(r"^(手机|www\.)|(?:新闻中心|财经|科技|新闻|网)$", "", source.casefold().strip())
     return {"sohu": "搜狐", "sina": "新浪", "36kr": "36氪", "baidu ai cloud": "百度", "腾讯网": "腾讯"}.get(
         name, name
@@ -307,7 +413,20 @@ def select(items, topic, excluded, seen, *, days=30, english="", now=None):
         if term in ("医学", "医疗", "医药"):
             blocked.extend(["医疗", "医学", "药物", "医院", "临床", "癌症", "肿瘤", "放疗"])
         if term == "广告":
-            blocked.extend(["推广", "赞助", "sponsored", "优惠券", "限时抢购"])
+            blocked.extend(
+                [
+                    "推广",
+                    "赞助",
+                    "sponsored",
+                    "优惠券",
+                    "限时抢购",
+                    "上京东",
+                    "领券",
+                    "全网最低价",
+                    "点击购买",
+                    "团购价",
+                ]
+            )
     ranked = []
     for row in items:
         age = (now - row["stamp"]) / 86400
@@ -352,12 +471,12 @@ def select(items, topic, excluded, seen, *, days=30, english="", now=None):
     return chosen
 
 
-def page(groups, *, notes=None, days=30, notice=""):
+def page(groups, *, notes=None, days=30, notice="", baseline=None):
     template = Path(__file__).with_name("reader.html").read_text(encoding="utf-8")
     esc = html.escape
     nav, sections = [], []
     sources = set()
-    number = 0
+    number = new_count = 0
     for num, (topic, rows) in enumerate(groups.items(), 1):
         nav.append(f'<a href="#t{num}">{esc(topic)} <b>{len(rows)}</b></a>')
         articles, events = [], []
@@ -373,11 +492,18 @@ def page(groups, *, notes=None, days=30, notice=""):
             context = ""
             if channel in ("GitHub", "Hugging Face") and item.get("excerpt"):
                 context = f"<small>{esc(item['excerpt'][:145])}</small>"
-            origin = " · " + channel if channel and channel != item["source"] else ""
+            source = item["source"]
+            if channel.startswith("中新网·"):
+                source = channel
+            origin = " · " + channel if channel and channel != source else ""
+            stamp_id = int(item.get("stamp", 0))
+            fresh = baseline is not None and baseline.is_new(item)
+            new_count += int(fresh)
+            badge = '<em class="fresh">新增</em>' if fresh else ""
             articles.append(
-                f'<article><a id="r{number}" href="{esc(link)}" target="_blank" rel="noopener noreferrer">'
-                f"<span>[{number}]</span> {esc(item['title'])} <span>↗</span></a>"
-                f'{context}<small class="meta">{kind} · {esc(item["source"] + origin)} · {stamp}{esc(item["date"])}</small></article>'
+                f'<article><a id="r{number}" data-date="{stamp_id}" href="{esc(link)}" target="_blank" rel="noopener noreferrer">'
+                f"{badge}<span>[{number}]</span> {esc(item['title'])} <span>↗</span></a>"
+                f'{context}<small class="meta">{kind} · {esc(source + origin)} · {stamp}{esc(item["date"])}</small></article>'
             )
         for brief, limit, ids in (notes or {}).get(topic, []):
             refs = " ".join(f'<a href="#r{i}" aria-label="查看来源 {i}">[{i}]</a>' for i in ids)
@@ -394,7 +520,16 @@ def page(groups, *, notes=None, days=30, notice=""):
         )
         body = "".join(articles) or f"<p>近 {days} 天没有找到匹配内容。可以扩大时间范围或缩短关键词。</p>"
         sections.append(f'<section id="t{num}"><h2>{esc(topic)}</h2>{intro}{body}</section>')
+    compare = ""
+    if baseline is not None:
+        compare = (
+            f'<div class="compare">与 {esc(baseline.when)} 的简报相比，有 <b>{new_count}</b> 条未收录过的资料。'
+            + ('<button id="fresh" aria-pressed="false">只看新增</button>' if new_count else "")
+            + "</div>"
+        )
     return template.format(
+        compare=compare,
+        headline=esc(next(iter(groups))) if len(groups) == 1 else "我的专题简报",
         date=datetime.now().strftime("%Y.%m.%d　%H:%M"),
         days=days,
         sources=len(sources),
@@ -405,10 +540,24 @@ def page(groups, *, notes=None, days=30, notice=""):
     )
 
 
-def generate(text, progress=lambda *args: None, *, folder=None, fetch=None, days=30, model=None):
+def generate(
+    text,
+    progress=lambda *args: None,
+    *,
+    folder=None,
+    fetch=None,
+    days=None,
+    model=None,
+    baseline=None,
+    cancel=None,
+):
+    cancel = cancel or RunControl()
+    cancel.check()
     topics, excluded = parse_request(text)
-    if days not in (7, 30, 90):
-        raise UserError("请选择近 7、30 或 90 天。")
+    if days is None:
+        days = time_request(text)[1] or 30
+    if type(days) is not int or not 1 <= days <= 90:
+        raise UserError("请选择近 1 至 90 天。")
     progress(4, "正在检查保存位置和阅读模板…", "")
     folder = folder or reports_dir()
     folder.mkdir(parents=True, exist_ok=True)
@@ -421,9 +570,11 @@ def generate(text, progress=lambda *args: None, *, folder=None, fetch=None, days
     if model:
         from scripts import ai
 
+        cancel.check()
         progress(8, "AI 正在整理话题和检索词…", "")
+        cancel.check()
         try:
-            queries, excluded = ai.plan(model, text, topics, excluded)
+            queries, excluded = ai.plan(model, time_request(text)[0], topics, excluded)
         except Exception as exc:  # noqa: BLE001 - isolate remote failures, never echo response bodies
             notice = "AI 暂不可用，已用普通模式整理。"
             logs.append(ai.friendly(exc))
@@ -431,18 +582,25 @@ def generate(text, progress=lambda *args: None, *, folder=None, fetch=None, days
             model = None
 
     def gather(queries, start, end):
+        cancel.check()
         gathered = {topic: [] for topic in queries}
         jobs = {}
         for topic, alt in queries.items():
             for job in providers.routes(topic, alt):
                 jobs.setdefault(job, []).append(topic)
         failed = 0
+
+        def retrieve(*args):
+            cancel.check()
+            return (fetch or download)(*args)
+
         with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
             pending = {}
             for name, q in jobs:
                 args = (name, q) if fetch or days == 30 else (name, q, days)
-                pending[pool.submit(fetch or download, *args)] = (name, q)
+                pending[pool.submit(retrieve, *args)] = (name, q)
             for i, task in enumerate(concurrent.futures.as_completed(pending), 1):
+                cancel.check()
                 name, q = pending[task]
                 try:
                     rows = task.result()
@@ -484,22 +642,35 @@ def generate(text, progress=lambda *args: None, *, folder=None, fetch=None, days
         raise UserError("暂时连不上信息源。请检查网络，稍后再试。")
     if not count:
         raise UserError(f"近 {days} 天没有找到匹配内容。试试更短的关键词或更大的时间范围。")
+    cancel.check()
     if model:
         progress(80, "已找到资料，AI 正在整理导读和出处…", "")
+        cancel.check()
         try:
             notes = ai.digest(model, text, groups)
         except Exception as exc:  # noqa: BLE001 - isolate remote failures, never echo response bodies
             notice = "AI 导读暂不可用，已保留原文列表。"
             logs.append(ai.friendly(exc))
             progress(90, notice, logs[-1])
+    cancel.check()
     progress(94, "正在保存阅读页…", "")
-    content = page(groups, notes=notes, days=days, notice=notice)
+    cancel.check()
+    content = page(groups, notes=notes, days=days, notice=notice, baseline=baseline)
     path = folder / (datetime.now().strftime("%Y%m%d-%H%M%S") + f"-{time.time_ns() % 1_000_000:06d}.html")
-    with tempfile.NamedTemporaryFile("w", dir=folder, encoding="utf-8", delete=False) as tmp:
-        tmp.write(content)
-    os.replace(tmp.name, path)
+    staging = None
+    try:
+        with tempfile.NamedTemporaryFile("w", dir=folder, encoding="utf-8", delete=False) as tmp:
+            staging = Path(tmp.name)
+            tmp.write(content)
+        cancel.publish(staging, path)
+    finally:
+        if staging is not None:
+            staging.unlink(missing_ok=True)
     missing = [topic for topic in groups if not groups[topic]]
     message = f"已整理好 {count} 条资料。" + (notice or ("已附 AI 导读。" if notes else ""))
+    if baseline is not None:
+        fresh = sum(baseline.is_new(item) for rows in groups.values() for item in rows)
+        message = f"共 {count} 条资料，新增 {fresh} 条。" + notice
     if missing:
         message += f"{len(missing)} 个话题暂无结果。"
     elif failed:

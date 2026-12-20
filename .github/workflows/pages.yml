@@ -28,6 +28,7 @@ jobs:
       - name: Prepare download page
         run: |
           mkdir public
+          python3 -m scripts.demo
           sed "s|{{repository}}|$GITHUB_REPOSITORY|g" site/download.html > public/index.html
       - name: Upload static portal
         uses: actions/upload-pages-artifact@v3

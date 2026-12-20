@@ -25,7 +25,10 @@ FEEDS = {
         r"科研|研究|科学|气候|生态|物理|生物|地质|research|science|climate",
         "https://www.sciencedaily.com/rss/top/science.xml",
     ),
-    "BBC World": (r"国际|全球|世界|外交|地缘|world|global", "https://feeds.bbci.co.uk/news/world/rss.xml"),
+    "BBC World": (
+        r"国际|全球|世界(?!杯)|外交|地缘|world(?! cup)|global",
+        "https://feeds.bbci.co.uk/news/world/rss.xml",
+    ),
     "The Hacker News": (
         r"网络安全|信息安全|数据泄露|cybersecurity|data breach",
         "https://feeds.feedburner.com/TheHackersNews",
@@ -39,6 +42,22 @@ KINDS = {
     "OpenAlex": "论文",
     "Crossref": "论文",
 }
+# Fixed RSS requests carry no query string. Keep all seven sections under one publisher.
+CHINA_NEWS = {
+    "财经": ("finance", r"经济|财经|货币|消费|商业|物价|产业|外贸|就业|营商|制造业"),
+    "教育": ("edu", r"教育|中小学|高考|中考|留学|升学|大学生|校园|考研|教师|课程"),
+    "生活": ("life", r"生活|旅行|旅游|文旅|美食|咖啡|亲子|户外|消费|节气|出游"),
+    "文化": ("culture", r"文化|艺术|文学|诗词|博物馆|考古|非遗|文物|美术|展览|戏剧|音乐|电影|古窑|陶瓷"),
+    "体育": ("sports", r"体育|运动会|骑行|羽毛球|象棋|网球|游泳|篮球|足球|马拉松|奥运|世界杯|乒乓"),
+    "国际": ("world", r"国际|全球|世界(?!杯)|外交|地区局势|地缘"),
+    "社会": ("society", r"民生|社会|住房|就业|养老|交通|出行|城市更新|公共服务|铁路|地铁|环保"),
+}
+FEEDS.update(
+    {
+        "中新网·" + name: (pattern, "https://www.chinanews.com.cn/rss/" + slug + ".xml")
+        for name, (slug, pattern) in CHINA_NEWS.items()
+    }
+)
 ALIASES = {
     "钙钛矿太阳能电池": "perovskite solar cell",
     "钙钛矿": "perovskite",

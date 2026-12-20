@@ -14,7 +14,16 @@ from pathlib import Path
 from tkinter import messagebox, scrolledtext, ttk
 
 from scripts import ai
-from scripts.briefing import UserError, generate, parse_request, reports_dir
+from scripts.briefing import (
+    Cancelled,
+    RunControl,
+    UserError,
+    generate,
+    parse_request,
+    reports_dir,
+    time_request,
+)
+from scripts.history_dialog import HistoryDialog
 from scripts.model_dialog import ModelDialog
 
 INK, DIM, ACCENT = "#172f34", "#52686d", "#006e60"
@@ -39,6 +48,9 @@ class App:
         self.running = False
         self.events = queue.Queue()
         self.report = None
+        self.baseline = None
+        self.suggested_days = None
+        self.active = None
         self.details_open = False
         root.title("证据轨道  ·  Evidence Orbit")
         root.configure(bg=BG)
@@ -98,13 +110,23 @@ class App:
         self.input.bind("<Control-Return>", self.shortcut)
         self.input.bind("<Tab>", self.advance)
         self.hint = self.label(body, "例如：我想看城市骑行、云南咖啡，不要广告", 10, DIM)
-        self.hint.pack(anchor="w", pady=(8, 12))
-        options = tk.Frame(body, bg=PAPER)
+        self.hint.pack(anchor="w", pady=(8, 10))
+        self.compare = tk.Frame(body, bg="#e8f4ef")
+        self.clear_compare = self.button(self.compare, "取消对比", self.unfollow, False)
+        self.clear_compare.pack(side="right")
+        self.compare_text = self.label(self.compare, "", 9, ACCENT)
+        self.compare_text.pack(side="left", padx=8)
+        self.anchor = options = tk.Frame(body, bg=PAPER)
         options.pack(fill="x", pady=(0, 10))
         self.period = ttk.Combobox(
-            options, values=("近 7 天", "近 30 天", "近 90 天"), width=10, state="readonly", font=(FONT, 10)
+            options,
+            values=("近 1 天", "近 3 天", "近 7 天", "近 30 天", "近 90 天"),
+            width=10,
+            state="readonly",
+            font=(FONT, 10),
         )
-        self.period.current(1)
+        self.set_days(30)
+        self.period.bind("<<ComboboxSelected>>", lambda _: self.reset_result())
         self.period.pack(side="left")
         self.enabled = tk.BooleanVar(root, False)
         self.model = None
@@ -137,7 +159,7 @@ class App:
         self.privacy = self.label(body, "检索词将发送到相关公开信息源。请勿输入隐私信息。", 9, DIM)
         self.privacy.pack(anchor="w", pady=(9, 0))
         info = tk.Frame(wrap, bg=BG)
-        info.pack(fill="x", pady=(14, 0))
+        info.pack(side="bottom", before=body, fill="x", pady=(14, 0))
         self.status = self.label(info, "准备好了，输入话题就可以开始。", 10, INK, True)
         self.status.pack(anchor="w")
         self.bar = ttk.Progressbar(info, maximum=100, style="Orbit.Horizontal.TProgressbar")
@@ -146,6 +168,7 @@ class App:
         tools.pack(fill="x")
         self.toggle = self.button(tools, "▸  进阶信息", self.expand, False)
         self.toggle.pack(side="left")
+        self.stop_button = self.button(tools, "停止生成", self.stop, False)
         self.reader = self.button(tools, "打开阅读站  ↗", self.open_report, True)
         self.log = scrolledtext.ScrolledText(
             info,
@@ -205,6 +228,36 @@ class App:
             self.hint.configure(wraplength=max(180, event.width - 110))
             self.status.configure(wraplength=max(180, event.width - 60))
 
+    def set_days(self, days):
+        self.period.configure(values=tuple(f"近 {n} 天" for n in sorted({1, 3, 7, 30, 90, days})))
+        self.period.set(f"近 {days} 天")
+
+    def reset_result(self):
+        self.reader.pack_forget()
+        self.bar["value"] = 0
+        self.status.configure(text="点击「开始生成简报」即可查找。", fg=INK)
+        self.run_button.configure(text="开始生成简报")
+
+    def unfollow(self):
+        self.baseline = None
+        self.compare.pack_forget()
+        self.reset_result()
+
+    def follow_up(self, report):
+        self.input.edit_separator()
+        self.input.delete("1.0", "end")
+        self.input.insert("1.0", "、".join(report.topics))
+        self.input.edit_separator()
+        self.input.edit_modified(True)
+        self.changed()
+        self.set_days(report.days)
+        self.baseline = report
+        self.compare_text.configure(text=f"对比 {report.when} · 请重新填写排除词")
+        self.compare.pack(before=self.anchor, fill="x", pady=(0, 8))
+        self.input.focus_set()
+        self.input.mark_set("insert", "end-1c")
+        self.status.configure(text="话题已填好，可以修改。点开始后会标出新增资料。")
+
     def setup(self):
         return ModelDialog(self)
 
@@ -230,8 +283,8 @@ class App:
 
     def about(self):
         dialog = tk.Toplevel(self.root)
-        dialog.title("证据轨道 · 0.4.0")
-        self.label(dialog, "证据轨道  /  Evidence Orbit     0.4.0", 13, INK, True).pack(padx=20, pady=14)
+        dialog.title("证据轨道 · 0.5.0")
+        self.label(dialog, "证据轨道  /  Evidence Orbit     0.5.0", 13, INK, True).pack(padx=20, pady=14)
         box = scrolledtext.ScrolledText(dialog, width=72, height=19, wrap="word", font=(FONT, 10))
         box.pack(fill="both", expand=True, padx=18, pady=(0, 18))
         box.insert("end", self.licenses.read_text(encoding="utf-8"))
@@ -253,9 +306,12 @@ class App:
         self.input.edit_modified(False)
         if self.running:
             return
-        self.reader.pack_forget()
-        self.bar["value"] = 0
-        self.status.configure(text="输入后点击「开始生成简报」。", fg=INK)
+        self.reset_result()
+        text = self.input.get("1.0", "end-1c")
+        suggestion = time_request(text)[1] if len(text) <= 240 else None
+        if suggestion != self.suggested_days:
+            self.set_days(suggestion or 30)
+        self.suggested_days = suggestion
         try:
             topics, excluded = parse_request(self.input.get("1.0", "end-1c"))
             note = "查找  " + "、".join(topics) + ("    排除  " + "、".join(excluded) if excluded else "")
@@ -294,28 +350,39 @@ class App:
         except UserError as exc:
             self.status.configure(text=str(exc), fg="#96451b")
             return
-        days = (7, 30, 90)[self.period.current()]
+        days = int(self.period.get().split()[1])
+        baseline = self.baseline
+        control = self.active = RunControl()
+        events = self.events = queue.Queue()
+        self.started = time.monotonic()
+        self.stop_button.pack(side="right")
+        self.clear_compare.configure(state="disabled")
         model = self.model if self.enabled.get() else None
-        for control in (self.period, self.switch, self.settings):
-            control.configure(state="disabled")
+        for widget in (self.period, self.switch, self.settings):
+            widget.configure(state="disabled")
         self.running = True
         self.reader.pack_forget()
         self.input.configure(state="disabled")
         self.run_button.configure(state="disabled", text="正在整理，请稍候…")
         self.add_log("")
-        self.status.configure(text="正在准备…", fg=ACCENT)
+        self.latest = "正在准备…"
+        self.status.configure(text=self.latest, fg=ACCENT)
 
         def worker():
             try:
                 result = generate(
                     text,
-                    lambda *args: self.events.put(("progress", args)),
+                    lambda *args: events.put(("progress", args)),
                     folder=self.folder,
                     fetch=fetch,
                     days=days,
                     model=model,
+                    baseline=baseline,
+                    cancel=control,
                 )
-                self.events.put(("done", result))
+                events.put(("done", result))
+            except Cancelled:
+                return
             except Exception as exc:  # noqa: BLE001 - isolate remote failures, never echo response bodies
                 hint = (
                     str(exc)
@@ -326,9 +393,25 @@ class App:
                         else "生成没有完成，请重试。仍有问题时可展开进阶信息。"
                     )
                 )
-                self.events.put(("error", (hint, type(exc).__name__)))
+                events.put(("error", (hint, type(exc).__name__)))
 
         threading.Thread(target=worker, daemon=True).start()
+
+    def unlock(self):
+        self.running = False
+        self.active = None
+        self.stop_button.pack_forget()
+        self.period.configure(state="readonly")
+        for widget in (self.switch, self.settings, self.input, self.run_button, self.clear_compare):
+            widget.configure(state="normal")
+
+    def stop(self):
+        if self.active and self.active.stop():
+            self.events = queue.Queue()
+            self.unlock()
+            self.reset_result()
+            self.status.configure(text="已停止，本次没有保存简报。可以修改话题再试。", fg=INK)
+            self.input.focus_set()
 
     def poll(self):
         while True:
@@ -339,15 +422,12 @@ class App:
             if kind == "progress":
                 percent, hint, line = data
                 self.bar["value"] = percent
+                self.latest = hint
                 self.status.configure(text=hint)
                 if line:
                     self.add_log(line)
                 continue
-            self.running = False
-            self.period.configure(state="readonly")
-            self.switch.configure(state="normal")
-            self.settings.configure(state="normal")
-            self.input.configure(state="normal")
+            self.unlock()
             self.run_button.configure(state="normal", text="重新生成简报")
             if kind == "done":
                 self.report = data["path"]
@@ -359,6 +439,10 @@ class App:
                 self.add_log(data[1])
                 self.bar["value"] = 0
                 self.run_button.configure(text="再试一次")
+        if self.running:
+            seconds = int(time.monotonic() - self.started)
+            if seconds >= 3:
+                self.status.configure(text=f"{self.latest}  已用 {seconds} 秒")
         self.timer = self.root.after(80, self.poll)
 
     def open_report(self):
@@ -369,13 +453,15 @@ class App:
 
     def show_history(self):
         if self.folder.is_dir() and any(self.folder.glob("*.html")):
-            open_file(self.folder)
+            return HistoryDialog(self, open_file)
         else:
             messagebox.showinfo("历史简报", "生成第一份简报后，就可以在这里回看。")
 
     def close(self):
         if self.running and not messagebox.askyesno("正在生成", "现在退出会中断本次整理。确定退出吗？"):
             return
+        if self.active:
+            self.active.stop()
         self.root.after_cancel(self.timer)
         self.root.destroy()
 
@@ -431,6 +517,17 @@ def main():
                 and app.reader.winfo_manager() == "pack"
                 and not app.details_open
             )
+            if ok and sys.argv[1] == "--self-test":
+                dialog = app.show_history()
+                deadline = time.monotonic() + 4
+                while not dialog.selected() and time.monotonic() < deadline:
+                    root.update()
+                    time.sleep(0.02)
+                ok = bool(dialog.selected() and dialog.selected().count == 1)
+                if ok:
+                    dialog.follow_up()
+                    root.update()
+                    ok = bool(app.baseline and app.baseline.topics == ("全球经济",))
             app.close()
             return 0 if ok else 1
     App(root)
