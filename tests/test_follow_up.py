@@ -40,6 +40,35 @@ class RequestTests(unittest.TestCase):
             (["新能源车", "固态电池"], ["广告"]),
         )
 
+    def test_duration_phrases(self):
+        for text, days in [
+            ("近十四天的茶园", 14),
+            ("过去半个月的茶园", 15),
+            ("最近两个星期的茶园", 14),
+            ("近八十九日的茶园", 89),
+            ("21天以内的茶园", 21),
+            ("茶园 in the past 2 weeks", 14),
+            ("past month 茶园", 30),
+            ("茶园 last 48 days", 48),
+            ("过去十天的茶园", 10),
+        ]:
+            with self.subTest(text=text):
+                self.assertEqual(b.time_request(text)[1], days)
+                self.assertEqual(b.parse_request(text)[0], ["茶园"])
+
+    def test_keep_numbers_and_ambiguous_periods(self):
+        for text in (
+            "《过去十四天》",
+            "近91天",
+            "Python 3.14",
+            "7天无理由退货",
+            "近两周和近三天",
+            "last weekend",
+            "《The Last Days》",
+            "今日头条",
+        ):
+            self.assertEqual(b.time_request(text), (text, None))
+
     def test_manual_override(self):
         def fetch(provider, topic):
             self.assertEqual(topic, "云南咖啡")

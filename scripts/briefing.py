@@ -89,18 +89,43 @@ class UserError(Exception):
 
 
 # A bounded rolling window. A date in prose is a suggestion, the UI can override it.
+_NUMBER = r"(?:[0-9]{1,3}|[一二三四五六七八九]?十[一二三四五六七八九]?|[一两二三四五六七八九])"
+_DURATION = rf"{_NUMBER}\s*(?:天|日|周|个?星期|个?月)"
 PERIOD = re.compile(
-    r"(?:(?:最近|过去|近)\s*(?P<n>[0-9]{1,3}|一|两|二|三|四|五|六|七|八|九|十|十五|三十|六十|九十)\s*(?P<unit>天|日|周|个?月)"
-    r"|(?P<single>这周(?!末)|本周(?!末)|这一周(?!末)|这一个月|这个月|今天|今日)"
-    r"|(?P<within>一周|一个月|三个月|七天|三天|7天|30天|90天)(?=内))"
-    r"(?:以?内)?(?:的)?(?!无理由)"
+    rf"(?:(?:最近|过去|近)\s*(?P<cn>{_DURATION}|半个?月)"
+    rf"|(?P<within>(?<![0-9一二三四五六七八九十]){_DURATION})(?=以?内)"
+    r"|(?P<single>这周(?!末)|本周(?!末)|这一周(?!末)|这一个月|这个月|今天|今日(?!头条))"
+    r"|(?<![a-z0-9])(?:in\s+|over\s+|from\s+)?(?:the\s+)?(?:last|past)\s+"
+    r"(?P<en>(?:[0-9]{1,3}\s+)?(?:days?|weeks?|months?))(?![a-z0-9]))"
+    r"(?:以?内)?(?:的)?(?!无理由)",
+    re.IGNORECASE,
 )
-NUMERALS = dict(zip("一二三四五六七八九十", range(1, 11)))
-NUMERALS.update({"十五": 15, "两": 2, "三十": 30, "六十": 60, "九十": 90})
+DIGITS = {c: i for i, c in enumerate("零一二三四五六七八九")}
+DIGITS["两"] = 2
+
+
+def _duration_days(value):
+    number, unit = re.fullmatch(r"([0-9一二三四五六七八九两十半]*)\s*(.+)", value.lower()).groups()
+    if not number:
+        n = 1
+    elif number == "半":
+        return 15
+    elif number.isdecimal():
+        n = int(number)
+    elif "十" in number:
+        tens, _, ones = number.partition("十")
+        n = 10 * DIGITS.get(tens, 1) + DIGITS.get(ones, 0)
+    else:
+        n = DIGITS[number]
+    if unit in ("周", "个星期", "星期", "week", "weeks"):
+        return n * 7
+    if unit in ("个月", "月", "month", "months"):
+        return n * 30
+    return n
 
 
 def time_request(text):
-    """Remove one unambiguous time qualifier, never numbers from a product name."""
+    """Interpret a single rolling period. Never remove a number from a quoted work."""
     raw = unicodedata.normalize("NFKC", text)
     protected = intent.QUOTED.sub(lambda m: " " * len(m[0]), raw)
     matches = list(PERIOD.finditer(protected))
@@ -109,24 +134,8 @@ def time_request(text):
     match = matches[0]
     if match["single"]:
         days = {"今天": 1, "今日": 1, "这周": 7, "这一周": 7, "本周": 7}.get(match["single"], 30)
-        if match["single"] == "今日" and raw[match.start() :].startswith("今日头条"):
-            return raw, None
-    elif match["within"]:
-        days = {
-            "一周": 7,
-            "一个月": 30,
-            "三个月": 90,
-            "七天": 7,
-            "三天": 3,
-            "7天": 7,
-            "30天": 30,
-            "90天": 90,
-        }[match["within"]]
     else:
-        n = match["n"]
-        days = (int(n) if n.isdecimal() else NUMERALS[n]) * {"周": 7, "月": 30, "个月": 30}.get(
-            match["unit"], 1
-        )
+        days = _duration_days(match["cn"] or match["within"] or match["en"])
     if not 1 <= days <= 90:
         return raw, None
     return raw[: match.start()] + raw[match.end() :], days
@@ -253,7 +262,7 @@ def download(provider, topic, days=30):
     req = http.Request(
         address,
         headers={
-            "User-Agent": "EvidenceOrbit/0.6.2",
+            "User-Agent": "EvidenceOrbit/0.6.3",
             "Accept": "application/json"
             if provider in providers.KINDS
             else "application/rss+xml, application/xml, text/xml",
