@@ -17,6 +17,7 @@ import xml.etree.ElementTree as ET
 from collections import Counter
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
+from itertools import zip_longest
 from pathlib import Path
 
 MAX_TOPICS = 6
@@ -254,14 +255,46 @@ class SearchRedirect(http.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+# Cache only the fixed public feeds, never query strings or model responses.
+FEED_TTL = 180
+FEED_GRACE = 1800
+_FEEDS = {}
+_FEED_LOCK = threading.Lock()
+
+
+class FeedRows(list):
+    def __init__(self, rows, stale=False):
+        super().__init__(dict(row) for row in rows)
+        self.stale = stale
+
+
 def download(provider, topic, days=30):
+    if provider not in providers.FEEDS:
+        return _request(provider, topic, days)
+    with _FEED_LOCK:
+        cached = _FEEDS.get(provider)
+    if cached and time.monotonic() - cached[0] < FEED_TTL:
+        return FeedRows(cached[1])
+    try:
+        rows = _request(provider, "", days)
+    except (OSError, ValueError, ET.ParseError):
+        if cached and time.monotonic() - cached[0] < FEED_GRACE:
+            return FeedRows(cached[1], stale=True)
+        raise
+    if rows:
+        with _FEED_LOCK:
+            _FEEDS[provider] = (time.monotonic(), tuple(dict(r) for r in rows))
+    return rows
+
+
+def _request(provider, topic, days):
     address = (
         search_url(provider, topic) if provider in PROVIDERS else providers.endpoint(provider, topic, days)
     )
     req = http.Request(
         address,
         headers={
-            "User-Agent": "EvidenceOrbit/0.6.7",
+            "User-Agent": "EvidenceOrbit/0.6.8",
             "Accept": "application/json"
             if provider in providers.KINDS
             else "application/rss+xml, application/xml, text/xml",
@@ -809,6 +842,7 @@ def generate(
         cancel.check()
         gathered = {topic: [] for topic in queries}
         jobs = {}
+        per_topic = {}
         for topic, alt in queries.items():
             if retry:
                 routes = [(name, alt) for name in PROVIDERS]
@@ -818,8 +852,12 @@ def generate(
                     # The model can add searches, never replace the user's original set.
                     additions = providers.routes(topic, alt, kind=filters.kind, language=filters.language)
                     routes = list(dict.fromkeys([*routes, *additions]))[:10]
-            for job in routes:
-                jobs.setdefault(job, []).append(topic)
+            per_topic[topic] = routes
+        # Give each topic a first request before queuing any topic's second request.
+        for batch in zip_longest(*per_topic.values()):
+            for topic, job in zip(per_topic, batch):
+                if job is not None:
+                    jobs.setdefault(job, []).append(topic)
         failed = 0
 
         def retrieve(*args):
@@ -857,6 +895,12 @@ def generate(
                     for topic in jobs[name, q]:
                         gathered[topic].extend(dict(row, channel=name) for row in rows)
                     detail = f"{name} · {q or '公开订阅'} · 收到 {len(rows)} 条"
+                    if isinstance(rows, FeedRows):
+                        detail += (
+                            " · 刷新失败，使用半小时内的订阅" if rows.stale else " · 复用三分钟内的订阅"
+                        )
+                        if rows.stale:
+                            failed += 1
                 except Exception as exc:  # noqa: BLE001 - isolate remote failures, never echo response bodies
                     failed += 1
                     detail = f"{name} · {type(exc).__name__} {getattr(exc, 'code', '')}"
@@ -911,8 +955,33 @@ def generate(
             total += requests
             for topic, rows in extra.items():
                 gathered[topic].extend(rows)
-    seen = set()
-    groups = {topic: choose(topic, rows, seen) for topic, rows in gathered.items()}
+    # Compare the eligible shortlists, not all network results. Give each duplicate
+    # to its best match. Break ties in favor of the topic with fewer alternatives.
+    shortlist = {topic: choose(topic, rows, set()) for topic, rows in gathered.items()}
+    groups = shortlist
+    if len(gathered) > 1:
+        contenders = []
+        for topic, rows in shortlist.items():
+            for row in rows:
+                score = (
+                    relevance(row, topic, queries[topic] or providers.translation(topic)),
+                    -len(rows),
+                    len(set(keywords(topic))),
+                )
+                contenders.append((score, topic, row))
+        reserved = {}
+        refill = set()
+        for _, topic, row in sorted(contenders, key=lambda x: x[0], reverse=True):
+            keys = tuple(history.identities(row["title"], row["url"]))
+            if any(key in reserved for key in keys):
+                refill.add(topic)
+            else:
+                reserved.update(dict.fromkeys(keys, topic))
+        for topic in gathered:
+            if topic in refill:
+                seen = {key for key, owner in reserved.items() if owner != topic}
+                groups[topic] = choose(topic, gathered[topic], seen)
+                reserved.update(dict.fromkeys(seen - reserved.keys(), topic))
     count = sum(map(len, groups.values()))
     if not count and failed == total:
         raise UserError("暂时连不上信息源。请检查网络，稍后再试。")
