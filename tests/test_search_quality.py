@@ -37,6 +37,35 @@ class SearchQualityTests(unittest.TestCase):
         with self.assertRaises(b.UserError):
             b.parse_request("“a@example.org”")
 
+    def test_named_sources(self):
+        topics, excluded, rule = b.interpret("杭州地铁，只看中文新闻，排除来源：搜狐、腾讯网")
+        self.assertEqual((topics, excluded), (["杭州地铁"], []))
+        self.assertEqual((rule.kind, rule.language), ("资讯", "中文"))
+        self.assertFalse(rule.accepts_source(row("地铁", source="QQ News")))
+        self.assertFalse(rule.accepts_source(row("地铁", source="Sohu")))
+        self.assertTrue(rule.accepts_source(row("地铁", source="本地日报")))
+        with self.assertRaises(b.UserError):
+            b.interpret("地铁，只看来源：日报，排除来源：日报")
+
+    def test_domain_filter_and_subdomains(self):
+        _, _, rule = b.interpret("茶园，只看来源：example.org")
+        self.assertTrue(rule.accepts_source(row("茶园", url="https://news.example.org/story")))
+        self.assertFalse(rule.accepts_source(row("茶园", url="https://badexample.org/story")))
+        self.assertFalse(rule.accepts_source(row("茶园", url="https://example.org.other.net/story")))
+
+    def test_publisher_filter_does_not_become_a_query(self):
+        calls = []
+
+        def fetch(name, q):
+            calls.append(q)
+            return [row("茶园开园", source="日报"), row("茶园开放", 1, source="晚报")]
+
+        with tempfile.TemporaryDirectory() as d:
+            result = b.generate("茶园，只看来源：日报", folder=Path(d), fetch=fetch)
+            self.assertEqual(set(calls), {"茶园"})
+            self.assertEqual(result["count"], 1)
+            self.assertNotIn("晚报", result["path"].read_text(encoding="utf-8"))
+
     def test_filter_scope(self):
         for query, subject, kind, language in [
             ("固态电池，只看论文", "固态电池", "论文", ""),

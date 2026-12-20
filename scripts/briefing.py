@@ -157,7 +157,7 @@ def interpret(text):
         raise UserError("请只写公开话题，去掉邮箱、网址、长号码或密钥。")
     raw, restore = intent.protect(time_request(text)[0].strip())
     try:
-        raw, filters = intent.extract(raw)
+        raw, filters = intent.extract(raw, restore)
     except ValueError as exc:
         raise UserError(str(exc)) from exc
     raw = re.sub(
@@ -262,7 +262,7 @@ def download(provider, topic, days=30):
     req = http.Request(
         address,
         headers={
-            "User-Agent": "EvidenceOrbit/0.6.3",
+            "User-Agent": "EvidenceOrbit/0.6.4",
             "Accept": "application/json"
             if provider in providers.KINDS
             else "application/rss+xml, application/xml, text/xml",
@@ -508,7 +508,7 @@ def select(items, topic, excluded, seen, *, days=30, english="", now=None, filte
         title = row["title"]
         channel = row.get("channel", "")
         kind = providers.KINDS.get(channel, "资讯")
-        if not filters.allows(title, kind):
+        if not filters.allows(title, kind) or not filters.accepts_source(row):
             continue
         if "广告" in excluded and re.search(
             r"闭眼选|闭眼入|避坑指南|\+FAQ|必买清单|错过再等", title, re.IGNORECASE
@@ -709,7 +709,7 @@ def generate(
         cancel.check()
         try:
             plan_text = time_request(text)[0]
-            constrained = bool(filters.kind or filters.language or intent.QUOTED.search(text))
+            constrained = bool(filters != intent.Filters() or intent.QUOTED.search(text))
             if constrained:
                 plan_text = "、".join(topics)
             planned, model_exclusions = ai.plan(model, plan_text, topics, excluded)
@@ -848,7 +848,13 @@ def generate(
         progress(80, f"找到了 {count} 条，正在写摘要…", "")
         cancel.check()
         try:
-            notes = cancel.wait_for_notes(lambda: ai.digest(dict(model, timeout_sec=75), text, groups))
+            notes = cancel.wait_for_notes(
+                lambda: ai.digest(
+                    dict(model, timeout_sec=75),
+                    "、".join(topics) if filters.include or filters.exclude else text,
+                    groups,
+                )
+            )
             if notes is None:
                 notes = {}
                 notice = "已跳过摘要。"

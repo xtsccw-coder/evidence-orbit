@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from urllib.parse import urlsplit
 
 QUOTED = re.compile(r'“[^”\n]+”|「[^」\n]+」|《[^》\n]+》|"[^"\n]+"|『[^』\n]+』')
 ONLY = re.compile(
@@ -32,6 +33,30 @@ class Filters:
     kind: str = ""
     language: str = ""
 
+    include: tuple[str, ...] = ()
+    exclude: tuple[str, ...] = ()
+
+    def accepts_source(self, row):
+        if not self.include and not self.exclude:
+            return True
+        source = row["source"].strip().casefold()
+        channel = row.get("channel", "").casefold()
+        host = (urlsplit(row["url"]).hostname or "").lower().rstrip(".")
+
+        def matches(name):
+            if "." in name and " " not in name:
+                return (
+                    host == name
+                    or host.endswith("." + name)
+                    or source == name
+                    or source.endswith("." + name)
+                )
+            if name in (source, channel):
+                return True
+            return any(name in group and (source in group or channel in group) for group in ALIASES)
+
+        return (not self.include or any(map(matches, self.include))) and not any(map(matches, self.exclude))
+
     def allows(self, title, kind):
         if self.kind and self.kind != kind:
             return False
@@ -45,7 +70,41 @@ class Filters:
         return not han and bool(letters) and sum(c.isascii() for c in letters) >= 0.8 * len(letters)
 
 
-def extract(raw):
+ALIASES = (
+    {"新浪", "新浪网", "新浪财经", "手机新浪网", "sina", "新浪新闻"},
+    {"腾讯", "腾讯网", "腾讯新闻", "qq news"},
+    {"搜狐", "搜狐网", "搜狐新闻", "sohu"},
+    {"新华网", "新华网客户端", "新华网财经", "xinhuanet"},
+    {"新华社", "xinhua"},
+    {"人民网", "人民网客户端"},
+    {"中新网", "中国新闻网", "中国新闻网客户端", "www.chinanews.com.cn"},
+    {"36氪", "36kr"},
+)
+
+
+def extract(raw, restore=None):
+    """Keep source names local to the result filter, never use them as endpoints."""
+    include, exclude = [], []
+    clauses = []
+    for clause in re.split(r"([,。;!?\n])", raw):
+        m = re.fullmatch(r"(只看|仅看|仅限|排除|屏蔽|不要)(?:来源|媒体)\s*[:：]\s*(.*)", clause.strip())
+        if not m:
+            clauses.append(clause)
+            continue
+        dest = exclude if m[1] in ("排除", "屏蔽", "不要") else include
+        for value in m[2].split("、"):
+            name = value.translate(restore or {}).strip().casefold()
+            if not 1 <= len(name) <= 80 or re.search(r"[/\\@?#:\x00-\x1f]", name):
+                raise ValueError("来源请填写媒体名或域名，多个来源用顿号隔开。")
+            if name not in dest:
+                dest.append(name)
+    if set(include) & set(exclude):
+        raise ValueError("同一来源不能同时指定和排除。")
+    rest, filters = _scope("".join(clauses).strip(" ,;。"))
+    return rest, replace(filters, include=tuple(include), exclude=tuple(exclude))
+
+
+def _scope(raw):
     """Only interpret a whole clause. '只看新闻传播史' is still a subject."""
     # "只看固态电池论文" and "固态电池，只看论文" have the same scope.
     prefix = re.fullmatch(
