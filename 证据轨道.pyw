@@ -1,3 +1,5 @@
-# Double-click wrapper for Chinese Windows users.
-from EvidenceOrbit import main
-main()
+"""中文桌面入口。"""
+from scripts.desktop_app import main
+
+if __name__ == "__main__":
+    raise SystemExit(main())

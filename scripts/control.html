@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>证据轨道 · 专题简报</title>
+<style>
+*{box-sizing:border-box}body{background:#f3f6f5;color:#172f34;font:16px/1.65 system-ui,"Microsoft YaHei",sans-serif;margin:0 auto;padding:7vh 20px;max-width:740px}
+header{color:#006e60;letter-spacing:1px;font-size:18px;font-weight:700}header span{font-size:12px;margin-left:10px}
+section{margin:20px 0;background:white;border:1px solid #cbd9d7;border-radius:18px;padding:clamp(18px,4vw,32px)}
+h1{font-size:28px;margin:0}textarea{font:inherit;width:100%;padding:12px;border-radius:10px;border:1px solid #adc6c2;resize:vertical;min-height:115px}
+button,a{border:0;border-radius:9px;background:#006e60;color:white;text-decoration:none;font:inherit;font-weight:600;cursor:pointer;display:block;width:100%;padding:12px;text-align:center}
+button:disabled{opacity:.5;cursor:default}p,summary,small{color:#52686d;font-size:14px}summary{cursor:pointer}pre{white-space:pre-wrap}#status{color:#006e60;font-size:16px}#plan{min-height:22px;margin:6px 0 16px}
+small{display:block;margin-top:12px}details{margin-top:18px}[hidden]{display:none}
+</style></head><body>
+<header>证据轨道 <span>EVIDENCE ORBIT</span></header>
+<section><h1>今天想了解什么？</h1><p>写一句话，或用顿号分开几个话题。</p>
+<form><textarea aria-label="想看的话题" maxlength="240" placeholder="例如：我想看城市骑行、云南咖啡，不要广告"></textarea>
+<p id="plan"></p><button disabled>开始生成简报</button>
+<small>点击开始后，主题词将发给 Bing 和 Google 新闻。请勿输入隐私信息。</small></form></section>
+<p role="status" id="status">准备好了，输入话题就可以开始。</p>
+<a hidden target="_blank" rel="noopener">打开阅读站 ↗</a>
+<details><summary>进阶信息</summary><pre></pre></details>
+<script>
+const $=s=>document.querySelector(s), box=$('textarea'), start=$('button'), link=$('a');
+async function request(path,text){
+ const response=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-Orbit':'{{token}}'},body:JSON.stringify({text})});
+ if(!response.ok)throw Error('HTTP '+response.status);
+ return response.json();
+}
+let timer,version=0;
+box.oninput=()=>{
+ const serial=++version;
+ clearTimeout(timer);link.hidden=true;start.disabled=!box.value.trim();$('#plan').textContent='';$('#status').textContent='输入后点击「开始生成简报」。';
+ if(!start.disabled)timer=setTimeout(async()=>{
+  try{
+   const r=await request('interpret',box.value);
+   if(serial!==version)return;
+   $('#plan').textContent=r.ok?'查找  '+r.topics.join('、')+(r.excluded.length?'　排除  '+r.excluded.join('、'):''):r.message;
+  }catch{if(serial===version)$('#plan').textContent='请重新打开控制中心。'}
+ },250);
+};
+$('form').onsubmit=async event=>{
+ event.preventDefault();version++;clearTimeout(timer);box.disabled=start.disabled=true;link.hidden=true;
+ $('#status').textContent='正在查找报道、去重并整理出处…';$('pre').textContent='';
+ try{
+  const r=await request('action',box.value);
+  $('#status').textContent=r.message;$('pre').textContent=(r.logs||[]).join('\n');
+  if(r.ok){link.href=r.url;link.hidden=false;}
+ }catch{$('#status').textContent='与本机程序断开了，请重新打开控制中心。'}
+ finally{box.disabled=start.disabled=false;}
+};
+</script></body></html>

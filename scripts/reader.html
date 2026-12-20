@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>我的专题简报 · 证据轨道</title>
+<style>
+*{{box-sizing:border-box}}:root{{color-scheme:light dark;--bg:#f7f7f2;--ink:#172b31;--soft:#53676e;--line:#d6dedb;--link:#086e60;--paper:white}}
+@media(prefers-color-scheme:dark){{:root{{--bg:#122125;--ink:#f0f7f7;--soft:#a8bcbd;--line:#35474b;--link:#68ddbe;--paper:#1a2e34}}}}
+body{{background:var(--bg);color:var(--ink);font:16px/1.65 system-ui,"Microsoft YaHei",sans-serif;margin:0 auto;max-width:900px;padding:36px 5vw 70px;overflow-wrap:anywhere}}
+header{{display:flex;align-items:center;justify-content:space-between;border-bottom:2px solid var(--ink);padding-bottom:15px;gap:14px;flex-wrap:wrap}}
+strong{{color:var(--link);font-size:17px;letter-spacing:1px}} small,p,time{{color:var(--soft);font-size:14px}}h1{{font-size:clamp(28px,5vw,42px);margin:25px 0 0;letter-spacing:1px}}
+p{{margin:4px 0 18px}}a{{text-decoration:none;color:inherit}}a:hover,a:focus-visible{{color:var(--link);text-decoration:underline}}
+input{{padding:12px 15px;background:var(--paper);color:inherit;border:1px solid var(--line);border-radius:8px;font:inherit;width:100%}}
+nav{{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}}nav a{{border:1px solid var(--line);border-radius:24px;padding:5px 14px;font-size:14px}}b,span{{color:var(--link)}}
+h2{{border-bottom:2px solid var(--link);padding-bottom:9px;margin:32px 0 0;font-size:23px}}
+article{{border-bottom:1px solid var(--line);padding:16px 0}}article a{{font-size:18px;font-weight:600;display:block}}article a:visited{{color:var(--soft)}}small{{display:block;margin-top:5px}}
+footer{{margin-top:28px;display:flex;justify-content:space-between;align-items:center;color:var(--soft);font-size:14px}}
+@media print{{input,footer,nav{{display:none}}article{{break-inside:avoid}}}}
+</style></head><body id="top">
+<header><strong>证据轨道　EVIDENCE ORBIT</strong><time>{date}</time></header>
+<h1>我的专题简报</h1><p>共 {total} 条报道，点击标题查看原文。标题和日期来自公开新闻索引，内容未经独立核验。</p>
+<input type="search" aria-label="搜索本页" placeholder="按标题或媒体名查找">
+<nav>{nav}</nav><p id="empty" hidden>本页没有匹配的报道，换个词试试。</p>
+{sections}
+<footer><span>本机保存 · 证据轨道</span><a href="#top">回到顶部 ↑</a></footer>
+<script>
+const input=document.querySelector('input');
+input.addEventListener('input',()=>{{
+ let count=0;
+ for(const section of document.querySelectorAll('section')){{
+  let n=0;
+  for(const a of section.querySelectorAll('article')){{
+   a.hidden=!a.textContent.toLowerCase().includes(input.value.trim().toLowerCase());
+   if(!a.hidden)n++;
+  }}
+  section.hidden=!!input.value.trim()&&!n;
+  document.querySelector('a[href="#'+section.id+'"]').hidden=section.hidden;
+  count+=n;
+ }}
+ document.querySelector('#empty').hidden=!!count;
+}});
+</script></body></html>

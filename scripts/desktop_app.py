@@ -1,0 +1,280 @@
+"""Native topic reader. All network work runs outside the GUI thread."""
+from __future__ import annotations
+
+import os
+import queue
+import sys
+import tempfile
+import threading
+import tkinter as tk
+import webbrowser
+from pathlib import Path
+from tkinter import messagebox, ttk, scrolledtext
+
+from scripts.briefing import UserError, generate, parse_request, reports_dir
+
+INK, DIM, ACCENT = "#172f34", "#52686d", "#006e60"
+PAPER, BG, RULE = "#ffffff", "#f3f6f5", "#cbd9d7"
+FONT = "Microsoft YaHei UI" if sys.platform == "win32" else "TkDefaultFont"
+
+
+def open_file(path):
+    try:
+        if sys.platform == "win32":
+            os.startfile(str(path))
+        elif not webbrowser.open(path.resolve().as_uri()):
+            raise OSError()
+    except OSError:
+        messagebox.showinfo("请手动打开", f"请在文件管理器中打开\n{path}")
+
+
+class App:
+    def __init__(self, root, folder=None):
+        self.root = root
+        self.folder = folder or reports_dir()
+        self.running = False
+        self.events = queue.Queue()
+        self.report = None
+        self.details_open = False
+        root.title("证据轨道  ·  Evidence Orbit")
+        root.configure(bg=BG)
+        root.protocol("WM_DELETE_WINDOW", self.close)
+        icon = Path(__file__).with_name("orbit.ico")
+        if sys.platform == "win32" and icon.exists():
+            root.iconbitmap(str(icon))
+        style = ttk.Style(root)
+        style.theme_use("clam")
+        style.configure("Orbit.Horizontal.TProgressbar", troughcolor="#e2eeeb",
+                        bordercolor="#e2eeeb", lightcolor=ACCENT, darkcolor=ACCENT,
+                        background=ACCENT, thickness=6)
+        wrap = tk.Frame(root, bg=BG, padx=26, pady=20)
+        wrap.pack(fill="both", expand=True)
+        top = tk.Frame(wrap, bg=BG)
+        top.pack(fill="x", pady=(0, 14))
+        mark = tk.Canvas(top, width=36, height=36, bg=BG, highlightthickness=0)
+        mark.pack(side="left", padx=(0, 10))
+        mark.create_oval(3, 3, 33, 33, outline=ACCENT, width=2)
+        mark.create_oval(12, 12, 24, 24, fill=ACCENT, outline="")
+        mark.create_oval(25, 3, 33, 11, fill="#d78c2c", outline=BG, width=1)
+        self.label(top, "证据轨道", 16, INK, True).pack(side="left")
+        self.label(top, "EVIDENCE ORBIT", 9, DIM, True).pack(side="left", padx=12)
+        self.history = self.button(top, "历史简报", self.show_history, False)
+        self.history.pack(side="right")
+        self.licenses = Path(__file__).with_name("licenses.txt")
+        if self.licenses.is_file():
+            self.button(top, "关于", self.about, False).pack(side="right")
+        body = tk.Frame(wrap, bg=PAPER, padx=22, pady=18, highlightbackground=RULE, highlightthickness=1)
+        body.pack(fill="both", expand=True)
+        self.label(body, "今天想了解什么？", 18, INK, True).pack(anchor="w")
+        self.label(body, "可以写一句话，也可以用顿号分开几个话题。", 10, DIM).pack(anchor="w", pady=(4,12))
+        self.input = tk.Text(body, width=52, height=3, wrap="word", font=(FONT,12), bg="#fafcfc", fg=INK,
+                             relief="flat", padx=12, pady=10, highlightthickness=1,
+                             highlightbackground="#b4c7c4", highlightcolor=ACCENT, undo=True)
+        self.input.pack(fill="both", expand=True)
+        self.input.bind("<<Modified>>", self.changed)
+        self.input.bind("<Control-Return>", self.shortcut)
+        self.input.bind("<Tab>", self.advance)
+        self.hint = self.label(body, "例如：我想看城市骑行、云南咖啡，不要广告", 10, DIM)
+        self.hint.pack(anchor="w", pady=(8, 12))
+        self.run_button = self.button(body, "开始生成简报", self.start, True)
+        self.run_button.pack(fill="x")
+        self.label(body, "点击开始后，主题词将发给 Bing 和 Google 新闻。请勿输入隐私信息。",9,DIM).pack(anchor="w",pady=(9,0))
+        info = tk.Frame(wrap, bg=BG)
+        info.pack(fill="x", pady=(14,0))
+        self.status = self.label(info, "准备好了，输入话题就可以开始。", 10, INK, True)
+        self.status.pack(anchor="w")
+        self.bar = ttk.Progressbar(info, maximum=100, style="Orbit.Horizontal.TProgressbar")
+        self.bar.pack(fill="x", pady=(8,6))
+        tools = tk.Frame(info,bg=BG)
+        tools.pack(fill="x")
+        self.toggle = self.button(tools, "▸  进阶信息", self.expand, False)
+        self.toggle.pack(side="left")
+        self.reader = self.button(tools, "打开阅读站  ↗", self.open_report, True)
+        self.log = scrolledtext.ScrolledText(info, state="disabled", height=5, width=54, wrap="word",
+                                            font=(FONT,9), bg="#e5edeb", fg=INK, relief="flat", padx=8,pady=6)
+        self.input.focus_set()
+        self.input.edit_modified(False)
+        self.run_button.configure(state="disabled")
+        root.update_idletasks()
+        w, h = root.winfo_reqwidth(), root.winfo_reqheight()
+        root.minsize(min(w,root.winfo_screenwidth()-32), min(h,root.winfo_screenheight()-80))
+        root.bind("<Configure>", self.resize)
+        self.timer = root.after(80, self.poll)
+
+    def label(self,parent,text,size,color,bold=False):
+        return tk.Label(parent, text=text, font=(FONT,size,"bold" if bold else "normal"),
+                        bg=parent.cget("bg"), fg=color, anchor="w", justify="left",wraplength=575)
+
+    def button(self,parent,text,command,primary):
+        return tk.Button(parent,text=text,command=command,relief="flat",bd=0,highlightthickness=1,
+                         cursor="hand2",padx=12,pady=8 if primary else 5,
+                         font=(FONT,11 if primary else 10,"bold" if primary else "normal"),
+                         bg=ACCENT if primary else parent.cget("bg"), fg="white" if primary else ACCENT,
+                         disabledforeground="#bbd5cf",activebackground="#0c514a" if primary else "#e4eeea",
+                         activeforeground="white" if primary else INK)
+
+    def resize(self,event):
+        if event.widget == self.root:
+            self.hint.configure(wraplength=max(180,event.width-110))
+            self.status.configure(wraplength=max(180,event.width-60))
+
+    def about(self):
+        dialog = tk.Toplevel(self.root)
+        dialog.title("证据轨道 · 0.3.0")
+        self.label(dialog, "证据轨道  /  Evidence Orbit     0.3.0", 13, INK, True).pack(padx=20,pady=14)
+        box = scrolledtext.ScrolledText(dialog,width=72,height=19,wrap="word",font=(FONT,10))
+        box.pack(fill="both",expand=True,padx=18,pady=(0,18))
+        box.insert("end", self.licenses.read_text(encoding="utf-8"))
+        box.configure(state="disabled")
+        dialog.transient(self.root)
+        dialog.bind("<Escape>",lambda event:dialog.destroy())
+
+    def advance(self,event):
+        event.widget.tk_focusNext().focus_set()
+        return "break"
+
+    def shortcut(self,event):
+        self.start()
+        return "break"
+
+    def changed(self,event=None):
+        if not self.input.edit_modified():
+            return
+        self.input.edit_modified(False)
+        if self.running:
+            return
+        self.reader.pack_forget()
+        self.bar["value"]=0
+        self.status.configure(text="输入后点击「开始生成简报」。",fg=INK)
+        try:
+            topics, excluded = parse_request(self.input.get("1.0","end-1c"))
+            note = "查找  " + "、".join(topics) + ("    排除  " + "、".join(excluded) if excluded else "")
+            self.hint.configure(text=note if len(note)<66 else note[:64]+"…",fg=ACCENT)
+            self.run_button.configure(state="normal")
+        except UserError as exc:
+            self.hint.configure(text=str(exc),fg=DIM)
+            self.run_button.configure(state="disabled")
+
+    def expand(self):
+        self.details_open = not self.details_open
+        if self.details_open:
+            self.log.pack(fill="x",pady=(6,0))
+        else:
+            self.log.pack_forget()
+        self.toggle.configure(text="▾  收起进阶信息" if self.details_open else "▸  进阶信息")
+        self.root.update_idletasks()
+        h = min(self.root.winfo_screenheight()-80,self.root.winfo_reqheight())
+        self.root.geometry(f"{self.root.winfo_width()}x{h}")
+
+    def add_log(self,text):
+        self.log.configure(state="normal")
+        if text:
+            self.log.insert("end",text+"\n")
+            self.log.see("end")
+        else:
+            self.log.delete("1.0","end")
+        self.log.configure(state="disabled")
+
+    def start(self, *, fetch=None):
+        if self.running:
+            return
+        text = self.input.get("1.0","end-1c")
+        try:
+            parse_request(text)
+        except UserError as exc:
+            self.status.configure(text=str(exc),fg="#96451b")
+            return
+        self.running = True
+        self.reader.pack_forget()
+        self.input.configure(state="disabled")
+        self.run_button.configure(state="disabled", text="正在整理，请稍候…")
+        self.add_log("")
+        self.status.configure(text="正在准备…",fg=ACCENT)
+        def worker():
+            try:
+                result = generate(text,lambda *args:self.events.put(("progress",args)),folder=self.folder,fetch=fetch)
+                self.events.put(("done",result))
+            except Exception as exc:
+                hint = str(exc) if isinstance(exc, UserError) else (
+                    "不能保存简报。请检查磁盘空间和文件夹权限。" if isinstance(exc,OSError)
+                    else "生成没有完成，请重试。仍有问题时可展开进阶信息。")
+                self.events.put(("error",(hint,type(exc).__name__)))
+        threading.Thread(target=worker,daemon=True).start()
+
+    def poll(self):
+        while True:
+            try:
+                kind,data = self.events.get_nowait()
+            except queue.Empty:
+                break
+            if kind == "progress":
+                percent,hint,line=data
+                self.bar["value"]=percent
+                self.status.configure(text=hint)
+                if line:
+                    self.add_log(line)
+                continue
+            self.running=False
+            self.input.configure(state="normal")
+            self.run_button.configure(state="normal",text="重新生成简报")
+            if kind == "done":
+                self.report=data["path"]
+                self.status.configure(text=data["message"],fg=ACCENT)
+                self.reader.pack(side="right")
+                self.reader.focus_set()
+            else:
+                self.status.configure(text=data[0],fg="#96451b")
+                self.add_log(data[1])
+                self.bar["value"]=0
+                self.run_button.configure(text="再试一次")
+        self.timer = self.root.after(80,self.poll)
+
+    def open_report(self):
+        if self.report and self.report.is_file():
+            open_file(self.report)
+        else:
+            messagebox.showinfo("找不到这份简报","文件可能被移动了，请重新生成。")
+
+    def show_history(self):
+        if self.folder.is_dir() and any(self.folder.glob("*.html")):
+            open_file(self.folder)
+        else:
+            messagebox.showinfo("历史简报","生成第一份简报后，就可以在这里回看。")
+
+    def close(self):
+        if self.running and not messagebox.askyesno("正在生成","现在退出会中断本次整理。确定退出吗？"):
+            return
+        self.root.after_cancel(self.timer)
+        self.root.destroy()
+
+
+def main():
+    if sys.platform == "win32":
+        import ctypes
+        ctypes.windll.user32.SetProcessDPIAware()
+    root = tk.Tk()
+    if sys.argv[1:] in (["--self-test"],["--live-test"]):
+        root.withdraw()
+        with tempfile.TemporaryDirectory() as folder:
+            app = App(root, Path(folder))
+            app.input.insert("1.0","城市骑行")
+            root.update()
+            def offline(provider, topic):
+                return [{"title":topic+" · 示例","url":"https://example.org/story","date":"2026-01-01",
+                         "source":"测试", "stamp":1}]
+            app.start(fetch=offline if sys.argv[1]=="--self-test" else None)
+            def finish():
+                if app.running:
+                    root.after(70,finish)
+                else:
+                    root.quit()
+            root.after(100,finish)
+            root.after(40000,root.quit)
+            root.mainloop()
+            ok = (app.report and app.report.is_file() and "城市骑行" in app.report.read_text(encoding="utf-8")
+                  and app.reader.winfo_manager() == "pack" and not app.details_open)
+            app.close()
+            return 0 if ok else 1
+    App(root)
+    root.mainloop()
+    return 0

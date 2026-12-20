@@ -1,39 +1,22 @@
-# 一键使用
+# 快速开始
 
-## Windows
+Windows x64 请先看[免安装版说明](WINDOWS_APP.md)。只想阅读简报时，无需搭建开发环境。
 
-双击 `start_evidence_orbit.cmd`。菜单里可以打开阅读站、校验数据、重建站点、采集来源、刷新专题和运行自检。
+## macOS、Linux 和源码用户
 
-只想打开页面时，双击 `preview_evidence_orbit.cmd`。
+安装 Python 3.10 或更高版本，带 Tk 图形库。进入源码根目录，运行 `python3 EvidenceOrbit.pyw`。Windows 有 Python 时可直接双击 `证据轨道.pyw`。
 
-## macOS 和 Linux
+如果没有 Tk，可运行 `python3 scripts/control_center.py` 启动本机浏览器界面。它使用随机本机端口，关闭服务后已生成的 HTML 文件仍保存在用户目录下。非 Windows 系统默认保存到 `~/.local/share/EvidenceOrbit/Reports`。
 
-```bash
-./start.sh
+## 进阶采集
+
+以下命令是独立的开发工具。采集命令会生成原始资料，静态站构建只读取已有的事件库和早报。想一键阅读，使用上面的专题简报入口。
+
+```sh
+python3 radar_ops.py fetch-catalog
+python3 radar_ops.py fetch-feeds
+python3 radar_ops.py validate --sync-csv
+python3 build_site.py
 ```
 
-也可以直接运行：
-
-```bash
-python scripts/evidence_orbit.py menu
-python scripts/evidence_orbit.py preview
-python scripts/evidence_orbit.py doctor
-```
-
-## 最短流程
-
-第一次运行建议按这个顺序。
-
-```text
-1. 运行 doctor
-2. 运行 catalog，采集多频道 RSS
-3. 运行 collect，采集 HN、arXiv、GitHub
-4. 运行 specials，刷新 AI、肿瘤放疗、硬件专题
-5. 运行 build
-6. 打开 preview
-```
-
-模型配置是可选的。没有模型时，采集、校验、来源浏览和静态站点仍然可以使用。配置模型后，再运行 `python radar_llm_writer.py patrol-and-brief` 生成中文早报。
-
-
-
+可按需将 `llm_config.example.json` 复制为 `llm_config.local.json`，配置模型后运行 `python3 radar_llm_writer.py --mode patrol-and-brief`。这个流程会向所配置的服务商发送待处理的内容，可能产生费用。不要将个人配置、采集数据或简报提交到公开仓库。

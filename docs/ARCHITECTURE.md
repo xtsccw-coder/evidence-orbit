@@ -1,36 +1,17 @@
-# Architecture
+# Evidence Orbit
 
-## Two layers
+The Windows desktop app and optional local web view share scripts/briefing.py. User text is split into search terms and exclusions. Only requested topics go to news search providers. Results are filtered and deduplicated, then rendered into independent local HTML reports. The desktop entry point uses no web server or Python subprocess.
 
-Global Info Radar is split into a data layer and a presentation layer.
+## Advanced source tools
 
-The data layer collects public records, normalizes URLs and dates, stores events, and keeps source health information. The presentation layer turns the state files into Markdown, single-edition HTML and a static portal.
+The source distribution also offers separate workflows.
 
-```text
-sources/catalog.json + specials/sources.json
-        |
-        v
-specials_ops.py  --->  specials/feeds/
-        |
-        v
-radar_ops.py  --->  data/events.json + data/sources.json
-        |
-        v
-radar_llm_writer.py  --->  briefings/*.md
-        |
-        v
-render_daily.py + build_site.py  --->  site/
-```
+- `radar_ops.py fetch-catalog` reads `sources/catalog.json` and saves RSS snapshots.
+- `radar_ops.py fetch-feeds` saves HN, arXiv and GitHub snapshots.
+- `specials_ops.py` reads `specials/sources.json` and keeps its snapshots and reports in the specialist workspace.
+- `radar_llm_writer.py` can use a configured model to turn supported feeds into event records and briefings. Review model results and citations before sharing.
+- `build_site.py` reads the existing event database, source records, checkpoint and archived Markdown editions. It writes portal data under `site/data/`. Fetching a snapshot alone does not create an edition.
 
-## Reproducibility boundary
+## Distribution
 
-Fetching is network-dependent and may change when a source changes. Validation and rendering are deterministic for the same local input files. The public repository therefore keeps source configuration and processing code, but does not ship the private runtime database.
-
-## Evidence boundary
-
-The collector stores source links and metadata. The language model may propose titles, summaries and groupings. The final report should keep facts, interpretation and uncertainty separate. A single source or an unread abstract must be labeled accordingly.
-
-## Security boundary
-
-All remote URLs pass public-HTTP checks before fetching. File writes stay under the intended repository directory. Local credentials are loaded only from an ignored file or environment variables. The static site never needs a server-side secret.
-
+The Windows build includes only the desktop reader, interpreter and named resources. The Pages job stages a download page in a separate directory. It does not publish locally generated reports or the archived event database.

@@ -16,7 +16,7 @@ Included
 Excluded
 
 - Private runtime databases and historical caches
-- Local desktop and Antigravity integrations
+- Private desktop and Antigravity integrations
 - Personal automation schedules
 - Internal exports and conversations
 - Full third-party article text and images

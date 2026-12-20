@@ -18,3 +18,7 @@ briefings/*
 checkpoints/*
 !checkpoints/checkpoint_final.json
 
+/dist/
+/build/
+*.spec
+.venv/

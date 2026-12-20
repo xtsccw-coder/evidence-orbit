@@ -21,3 +21,7 @@ The oncology and radiotherapy module is for literature discovery and reading not
 ## Privacy
 
 Do not commit API keys, access tokens, cookies, personal paths, internal URLs, private conversations, or local automation files. Use `llm_config.local.json` for local credentials. The file is ignored by Git.
+
+## Desktop reader
+
+Topic parsing happens locally. Starting a search sends topic terms to Bing News and Google News. Their services can see the search terms and normal connection metadata. Reports contain topics, titles, attribution, dates and links. They stay in the user's local data folder until removed. Opening an article contacts the external site. Local reports are not part of the source tree.
