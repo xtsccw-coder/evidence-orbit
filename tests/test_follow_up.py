@@ -103,6 +103,34 @@ class RequestTests(unittest.TestCase):
 
 
 class HistoryTests(unittest.TestCase):
+    def test_fresh_before_limits(self):
+        old = [item("茶园旧闻" + str(n), n) for n in range(2)]
+        added = item("茶园采收季", 5, age=12)
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)
+            first = b.generate("茶园", folder=folder, fetch=lambda *args: old)
+            baseline = history.inspect(first["path"])
+            second = b.generate("茶园", folder=folder, baseline=baseline, fetch=lambda *args: old + [added])
+            self.assertEqual(second["count"], 2)
+            self.assertIn("新增 1 条", second["message"])
+            self.assertIn("茶园采收季", second["path"].read_text(encoding="utf-8"))
+
+    def test_syndication_and_updates(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "20260601-113000-000001.html"
+            path.write_text(b.page({"地铁": [item("城市地铁北延线周五正式开始试运行")]}), encoding="utf-8")
+            prior = history.inspect(path)
+            self.assertFalse(prior.is_new(item("城市地铁北延线于周五正式开始试运行", 2)))
+            self.assertTrue(prior.is_new(item("城市地铁北延线周五暂停试运行", 3)))
+            self.assertTrue(prior.is_new(item("城市地铁北延线周五正式开始试运行后暂停", 4)))
+
+    def test_versions_and_numbers(self):
+        rows = [item("公开工具正式版本 v1.12 发布", 1), item("公开工具正式版本 v11.2 发布", 2)]
+        self.assertEqual(len(b.select(rows, "公开工具", [], set())), 2)
+        self.assertFalse(
+            history.similar("本周六城市马拉松将有3000人参加", "本周六城市马拉松将有3001人参加")
+        )
+
     def test_round_trip(self):
         with tempfile.TemporaryDirectory() as d:
             folder = Path(d)

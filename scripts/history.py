@@ -8,6 +8,7 @@ import unicodedata
 import urllib.parse as url
 from dataclasses import dataclass
 from datetime import datetime
+from difflib import SequenceMatcher
 from pathlib import Path
 
 REPORT = re.compile(r"(\d{8}-\d{6})-\d{6}\.html")
@@ -27,6 +28,8 @@ def identities(title, link):
         text,
     )
     # Keep punctuation that distinguishes terms such as C, C++ and C#.
+    # 1.12 and 11.2 are different versions. Preserve decimal separators only between digits.
+    text = re.sub(r"(?<=\d)\.(?=\d)", "_", text)
     words = re.sub(r"[^\w+#]+", "", text)
     if words:
         yield "title:" + words
@@ -58,7 +61,24 @@ class Report:
     ai: bool
 
     def is_new(self, item):
-        return self.keys.isdisjoint(identities(item["title"], item["url"]))
+        values = tuple(identities(item["title"], item["url"]))
+        if not self.keys.isdisjoint(values):
+            return False
+        title = next((v[6:] for v in values if v.startswith("title:")), "")
+        return not any(similar(title, k[6:]) for k in self.keys if k.startswith("title:"))
+
+
+def similar(a, b):
+    """Only merge close rewrites with the same numbers and change-of-status words."""
+    if min(len(a), len(b)) < 12 or min(len(a), len(b)) < 0.78 * max(len(a), len(b)):
+        return False
+    facts = r"\d+(?:_\d+)*|取消|暂停|恢复|延期|否认|辟谣|澄清|停运|重启|关闭|下架|开放|未|不|无|撤回|反转|证实|推迟|终止|上线|[+#]+"
+    if re.findall(facts, a) != re.findall(facts, b):
+        return False
+    if not set(a[:6]).intersection(b[:6]):
+        return False
+    ratio = SequenceMatcher(None, a, b, autojunk=False)
+    return ratio.quick_ratio() >= 0.92 and ratio.ratio() >= 0.92
 
 
 def inspect(path):

@@ -16,7 +16,6 @@ import urllib.request as http
 import xml.etree.ElementTree as ET
 from collections import Counter
 from datetime import datetime
-from difflib import SequenceMatcher
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 
@@ -262,7 +261,7 @@ def download(provider, topic, days=30):
     req = http.Request(
         address,
         headers={
-            "User-Agent": "EvidenceOrbit/0.6.4",
+            "User-Agent": "EvidenceOrbit/0.6.5",
             "Accept": "application/json"
             if provider in providers.KINDS
             else "application/rss+xml, application/xml, text/xml",
@@ -478,7 +477,7 @@ def publisher(source):
     )
 
 
-def select(items, topic, excluded, seen, *, days=30, english="", now=None, filters=None):
+def select(items, topic, excluded, seen, *, days=30, english="", now=None, filters=None, baseline=None):
     filters = filters or intent.Filters()
     now = time.time() if now is None else now
     blocked = list(excluded)
@@ -562,7 +561,9 @@ def select(items, topic, excluded, seen, *, days=30, english="", now=None, filte
             r"闭眼选|闭眼入|必看攻略|错过再等|\+FAQ|避坑指南|天花板|重磅来袭", title, re.IGNORECASE
         ):
             bonus -= 0.55
-        ranked.append((rel + bonus - 0.48 * age / days, row))
+        # Group unseen results before applying publisher and topic caps, preserving relevance within each group.
+        unseen = bool(baseline and baseline.is_new(row))
+        ranked.append(((unseen, rel + bonus - 0.48 * age / days), row))
     chosen, keys, counts = [], [], Counter()
     for _, row in sorted(
         ranked, key=lambda pair: (pair[0], pair[1]["stamp"], pair[1]["url"]), reverse=True
@@ -578,14 +579,7 @@ def select(items, topic, excluded, seen, *, days=30, english="", now=None, filte
         key = keys_for_row[0].removeprefix("title:") if keys_for_row else ""
         if not key or not seen.isdisjoint(keys_for_row) or counts[source] >= 2:
             continue
-        if len(key) >= 10 and any(
-            (
-                SequenceMatcher(None, key, prev).ratio() >= 0.88
-                or (len(prev) >= 10 and (key.startswith(prev) or prev.startswith(key)))
-            )
-            and re.findall(r"\d+", key) == re.findall(r"\d+", prev)
-            for prev in keys
-        ):
+        if any(history.similar(key, prev) for prev in keys):
             continue
         counts[source] += 1
         keys.append(key)
@@ -808,6 +802,7 @@ def generate(
             days=days,
             english=queries.get(topic) or providers.translation(topic),
             filters=filters,
+            baseline=baseline,
         )
 
     if filters.kind in ("", "资讯") and failed < total:
@@ -835,7 +830,16 @@ def generate(
         failed += more
         total += extra_total
         groups = {
-            t: select(rows, t, excluded, seen, days=days, english=providers.translation(t), filters=filters)
+            t: select(
+                rows,
+                t,
+                excluded,
+                seen,
+                days=days,
+                english=providers.translation(t),
+                filters=filters,
+                baseline=baseline,
+            )
             for t, rows in original.items()
         }
     count = sum(map(len, groups.values()))

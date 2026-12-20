@@ -87,7 +87,7 @@ def get_json(address, headers):
     local = url.urlsplit(address).hostname in LOCAL
     opener = http.build_opener(llm_client.NoModelRedirect(), *([http.ProxyHandler({})] if local else []))
     req = http.Request(
-        address, headers={"Accept": "application/json", "User-Agent": "EvidenceOrbit/0.6.4", **headers}
+        address, headers={"Accept": "application/json", "User-Agent": "EvidenceOrbit/0.6.5", **headers}
     )
     with opener.open(req, timeout=8) as response:
         return json.loads(llm_client._read_bounded(response, limit=2_000_000))
