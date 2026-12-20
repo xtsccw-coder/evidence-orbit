@@ -61,7 +61,7 @@ python -m http.server 8080 --directory site
 
 ## 像软件一样使用
 
-Windows 双击 `start_evidence_orbit.cmd`，会进入操作菜单。你可以在菜单里打开阅读站、校验数据、采集来源、刷新专题或运行自检。
+Windows 最简单的方式是双击 `open_evidence_orbit.cmd`。它会打开一个浏览器控制中心，所有操作都有按钮，不需要输入命令。\n\n如果你喜欢命令行，也可以双击 `start_evidence_orbit.cmd` 进入菜单。菜单里可以打开阅读站、校验数据、采集来源、刷新专题或运行自检。
 
 只想打开页面时，双击 `preview_evidence_orbit.cmd`。macOS 和 Linux 可以运行 `./start.sh`。
 
@@ -122,4 +122,5 @@ tabloid_ops.py           公共 URL、文件路径和安全 I/O 工具
 ## 名称说明
 
 公开工具名是 **证据轨道 · Evidence Orbit**。面向读者的内容站可以继续使用 **极轨速览 · Orbit Digest** 这个品牌。前者描述方法，后者承载内容。
+
 
