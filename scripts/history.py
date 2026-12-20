@@ -19,6 +19,13 @@ TRACKING = {"fbclid", "gclid", "msclkid", "mc_cid", "mc_eid"}
 def identities(title, link):
     """Use either a normalized headline or the same URL, ignoring common campaign tags."""
     text = unicodedata.normalize("NFKC", title).casefold()
+    # Drop syndicated headline decorations without treating different years as duplicates.
+    text = re.sub(r"^(?:【(?:图集|视频|组图|快讯|图文|图解)】\s*)+", "", text)
+    text = re.sub(
+        r"(?:\s*[-|_]\s*(?:中国新闻网|中新网|新华网|中国日报网?|新浪新闻|中国评论新闻|人民网|央视网|腾讯新闻|搜狐新闻)|\s*[（(](?:图|组图|视频)[）)])+$",
+        "",
+        text,
+    )
     # Keep punctuation that distinguishes terms such as C, C++ and C#.
     words = re.sub(r"[^\w+#]+", "", text)
     if words:
@@ -26,6 +33,9 @@ def identities(title, link):
     try:
         p = url.urlsplit(link)
         if p.scheme not in ("http", "https") or not p.hostname:
+            return
+        if p.hostname in ("doi.org", "dx.doi.org", "www.doi.org") and p.path.lower().startswith("/10."):
+            yield "doi:" + url.unquote(p.path).casefold()
             return
         params = [
             (k, v)

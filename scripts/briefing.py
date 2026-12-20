@@ -22,9 +22,13 @@ from pathlib import Path
 
 MAX_TOPICS = 6
 MAX_BYTES = 3_000_000
+SEARCH_SECONDS = 15.0
+RETRY_SECONDS = 7.0
 if __package__:
-    from . import providers
+    from . import history, intent, providers
 else:
+    import history
+    import intent
     import providers
 
 PROVIDERS = providers.NEWS
@@ -98,7 +102,8 @@ NUMERALS.update({"十五": 15, "两": 2, "三十": 30, "六十": 60, "九十": 9
 def time_request(text):
     """Remove one unambiguous time qualifier, never numbers from a product name."""
     raw = unicodedata.normalize("NFKC", text)
-    matches = list(PERIOD.finditer(raw))
+    protected = intent.QUOTED.sub(lambda m: " " * len(m[0]), raw)
+    matches = list(PERIOD.finditer(protected))
     if len(matches) != 1:
         return raw, None
     match = matches[0]
@@ -128,6 +133,11 @@ def time_request(text):
 
 
 def parse_request(text):
+    topics, excluded, _ = interpret(text)
+    return topics, excluded
+
+
+def interpret(text):
     if not isinstance(text, str) or len(text) > 240:
         raise UserError("请用 240 个字以内描述你想看的内容。")
     if re.search(
@@ -136,9 +146,13 @@ def parse_request(text):
         re.IGNORECASE,
     ):
         raise UserError("请只写公开话题，去掉邮箱、网址、长号码或密钥。")
-    raw = time_request(text)[0].strip()
+    raw, restore = intent.protect(time_request(text)[0].strip())
+    try:
+        raw, filters = intent.extract(raw)
+    except ValueError as exc:
+        raise UserError(str(exc)) from exc
     raw = re.sub(
-        r"(?:请)?(?:帮我|给我)(?:看看|查一查|查一下|搜一下|找一下|追踪|搜索|查找|搜搜|整理一下|整理)",
+        r"(?:请)?(?:帮我|给我)(?:看看|查一查|查一下|搜一下|找找|找一下|追踪|搜索|查找|搜搜|整理一下|整理)",
         "想看",
         raw,
     )
@@ -152,7 +166,7 @@ def parse_request(text):
     # A negative instruction lasts through a list, ending at a positive verb or sentence.
     neg = False
     for chunk in re.split(
-        r"([。!?！？;；\n])|[,、]|以及|还有|同时关注|(?<!共)和(?!平|谐|田|尚)|\s+and\s+",
+        r"([。!?！？;；\n])|[,、]|以及|还有|同时关注|(?<![共颐协饱调融])(?<!碳中)和(?!平|谐|田|尚|弦|睦|浩特)|\s+and\s+",
         raw,
         flags=re.IGNORECASE,
     ):
@@ -193,6 +207,7 @@ def parse_request(text):
                 )
             ):
                 continue
+            part = part.translate(restore).strip()
             if not part:
                 continue
             if len(part) > 60:
@@ -205,7 +220,7 @@ def parse_request(text):
         raise UserError("写下至少一个想看的话题，例如“城市骑行”。")
     if len(positive) > MAX_TOPICS:
         raise UserError(f"一次最多查 {MAX_TOPICS} 个话题，可以分两次查看。")
-    return positive, negative
+    return positive, negative, filters
 
 
 def reports_dir():
@@ -238,7 +253,7 @@ def download(provider, topic, days=30):
     req = http.Request(
         address,
         headers={
-            "User-Agent": "EvidenceOrbit/0.6.1",
+            "User-Agent": "EvidenceOrbit/0.6.2",
             "Accept": "application/json"
             if provider in providers.KINDS
             else "application/rss+xml, application/xml, text/xml",
@@ -348,6 +363,21 @@ def relevance(row, topic, alt):
     title = row["title"].casefold()
     excerpt = row.get("excerpt", "").casefold()
     body = title + " " + excerpt
+    if not intent.local_match(topic, body):
+        return 0
+    if "固态电池" in topic and not re.search(
+        r"固态.{0,8}电池|solid[‐‑– -]state.{0,60}batter(?:y|ies)", body
+    ):
+        return 0
+    if "数据分析" in topic and not re.search(
+        r"数据分析|数据处理|data[ _-]+(?:analys|analytics|science|processing|exploration|manipulation)",
+        body,
+    ):
+        return 0
+    if "语音识别" in topic and not re.search(
+        r"语音识别|语音转文|speech[-_ ](?:to[-_ ]text|recognition)|\basr\b", body
+    ):
+        return 0
     channel = row.get("channel", "")
     if channel.startswith("中新网·") and topic == channel.split("·")[1]:
         return 0.6
@@ -378,9 +408,18 @@ def relevance(row, topic, alt):
         return 0
     # Free queries often contain an entity plus a generic noun. Keep the entity.
     names = re.findall(r"[A-Za-z][A-Za-z0-9.+#-]{1,}", topic)
+    if channel == "GitHub" or channel in ("Crossref", "OpenAlex"):
+        names = [n for n in names if n.casefold() not in ("github", "arxiv")]
     if names and re.search(r"[\u3400-\u9fff]", topic) and not any(contains(body, n) for n in names):
         return 0
     score = 0
+    # A multi-word place name does not by itself satisfy the user's subject.
+    if intent.local_parts(topic) and any(term in topic for term in intent.ACTIVITIES):
+        score = 0.38
+    if "固态电池" in topic or "数据分析" in topic or "语音识别" in topic:
+        score = max(score, 0.52)
+    if channel == "GitHub" and "数据分析" in topic and re.search(r"data[ _-]analysis", body):
+        score = max(score, 0.85)
     ignore = {
         "最新",
         "发布",
@@ -430,7 +469,8 @@ def publisher(source):
     )
 
 
-def select(items, topic, excluded, seen, *, days=30, english="", now=None):
+def select(items, topic, excluded, seen, *, days=30, english="", now=None, filters=None):
+    filters = filters or intent.Filters()
     now = time.time() if now is None else now
     blocked = list(excluded)
     for term in excluded:
@@ -457,6 +497,10 @@ def select(items, topic, excluded, seen, *, days=30, english="", now=None):
         if not row["stamp"] or not 0 <= age <= days or not safe_link(row["url"]):
             continue
         title = row["title"]
+        channel = row.get("channel", "")
+        kind = providers.KINDS.get(channel, "资讯")
+        if not filters.allows(title, kind):
+            continue
         if "广告" in excluded and re.search(
             r"闭眼选|闭眼入|避坑指南|\+FAQ|必买清单|错过再等", title, re.IGNORECASE
         ):
@@ -466,12 +510,45 @@ def select(items, topic, excluded, seen, *, days=30, english="", now=None):
         rel = relevance(row, topic, english)
         if not rel:
             continue
-        channel = row.get("channel")
-        bonus = 0.2 if channel in ("OpenAlex", "Crossref") else 0
+        if (
+            "开源项目" in topic
+            and channel != "GitHub"
+            and not re.search(
+                r"开源|github|open[ -]source", title + " " + row.get("excerpt", ""), re.IGNORECASE
+            )
+        ):
+            continue
+        if (
+            re.search(r"论文|期刊文献|学术文献", topic)
+            and kind != "论文"
+            and not re.search(
+                r"论文|期刊|研究成果|研究团队|学术|预印本|journal|preprint",
+                title + " " + row.get("excerpt", ""),
+                re.IGNORECASE,
+            )
+        ):
+            continue
+        bonus = 0.2 if kind == "论文" else 0
         if channel in ("Hacker News", "Hugging Face", "GitHub"):
             bonus = -0.25
+        if kind == "论文" and "论文" in topic:
+            bonus += 0.45
+        if kind == "开源项目" and re.search(r"开源项目|代码仓库|github", topic, re.IGNORECASE):
+            bonus = 0.45
+        if kind == "模型" and "模型" in topic:
+            bonus = 0.15
+        if kind == "资讯" and not re.search(r"20\d{2}", topic):
+            years = re.findall(r"(?<!\d)(20\d{2})(?=年|[^\d]|$)", title)
+            if years and max(map(int, years)) < datetime.fromtimestamp(now).year - 1:
+                if re.search(r"开始报名|即将开幕|即将开赛|今日开售|报名入口|今日开抢", title):
+                    continue
+                bonus -= 0.6
         if channel in providers.FEEDS:
-            bonus = 0.10
+            bonus += 0.10
+        if kind == "资讯" and (
+            title.count("|") >= 3 or re.search(r"\+报名入口|一文看懂|速看[！!]|不看后悔|震惊[！!]", title)
+        ):
+            bonus -= 0.2
         if re.search(
             r"闭眼选|闭眼入|必看攻略|错过再等|\+FAQ|避坑指南|天花板|重磅来袭", title, re.IGNORECASE
         ):
@@ -482,8 +559,15 @@ def select(items, topic, excluded, seen, *, days=30, english="", now=None):
         ranked, key=lambda pair: (pair[0], pair[1]["stamp"], pair[1]["url"]), reverse=True
     ):
         source = publisher(row["source"])
-        key = re.sub(r"\W", "", row["title"]).casefold()
-        if not key or key in seen or row["url"] in seen or counts[source] >= 2:
+        if (
+            (filters.kind in ("模型", "开源项目") or "开源项目" in topic)
+            and row.get("channel") in ("GitHub", "Hugging Face")
+            and "/" in row["title"]
+        ):
+            source = row["title"].split("/", 1)[0].casefold()
+        keys_for_row = list(history.identities(row["title"], row["url"]))
+        key = keys_for_row[0].removeprefix("title:") if keys_for_row else ""
+        if not key or not seen.isdisjoint(keys_for_row) or counts[source] >= 2:
             continue
         if len(key) >= 10 and any(
             (
@@ -496,7 +580,7 @@ def select(items, topic, excluded, seen, *, days=30, english="", now=None):
             continue
         counts[source] += 1
         keys.append(key)
-        seen.update([key, row["url"]])
+        seen.update(keys_for_row)
         chosen.append(row)
         if len(chosen) == 12:
             break
@@ -594,7 +678,7 @@ def generate(
 ):
     cancel = cancel or RunControl()
     cancel.check()
-    topics, excluded = parse_request(text)
+    topics, excluded, filters = interpret(text)
     if days is None:
         days = time_request(text)[1] or 30
     if type(days) is not int or not 1 <= days <= 90:
@@ -615,33 +699,66 @@ def generate(
         progress(8, "正在提取关键词…", "")
         cancel.check()
         try:
-            queries, excluded = ai.plan(model, time_request(text)[0], topics, excluded)
+            plan_text = time_request(text)[0]
+            constrained = bool(filters.kind or filters.language or intent.QUOTED.search(text))
+            if constrained:
+                plan_text = "、".join(topics)
+            planned, model_exclusions = ai.plan(model, plan_text, topics, excluded)
+            # With explicit scope, keep the user's own subject and only add matching translations.
+            if constrained:
+                queries = {topic: planned.get(topic, "") for topic in topics}
+            else:
+                queries = planned
+            excluded = model_exclusions
         except Exception as exc:  # noqa: BLE001 - isolate remote failures, never echo response bodies
             notice = "模型暂不可用，已用普通模式整理。"
             logs.append(ai.friendly(exc))
             progress(10, notice, logs[-1])
             model = None
 
-    def gather(queries, start, end):
+    def gather(queries, start, end, *, retry=False):
         cancel.check()
         gathered = {topic: [] for topic in queries}
         jobs = {}
         for topic, alt in queries.items():
-            for job in providers.routes(topic, alt):
+            routes = (
+                [(name, alt) for name in PROVIDERS]
+                if retry
+                else providers.routes(topic, alt, kind=filters.kind, language=filters.language)
+            )
+            for job in routes:
                 jobs.setdefault(job, []).append(topic)
         failed = 0
 
         def retrieve(*args):
             cancel.check()
+            if finished.is_set() or time.monotonic() >= deadline:
+                raise TimeoutError()
             return (fetch or download)(*args)
 
-        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
-            pending = {}
+        pool = concurrent.futures.ThreadPoolExecutor(max_workers=6)
+        pending = {}
+        finished = threading.Event()
+        deadline = time.monotonic() + (RETRY_SECONDS if retry else SEARCH_SECONDS)
+        try:
             for name, q in jobs:
                 args = (name, q) if fetch or days == 30 else (name, q, days)
                 pending[pool.submit(retrieve, *args)] = (name, q)
-            for i, task in enumerate(concurrent.futures.as_completed(pending), 1):
+            remaining = set(pending)
+            i = 0
+            while remaining:
                 cancel.check()
+                budget = deadline - time.monotonic()
+                if budget <= 0:
+                    break
+                ready, _ = concurrent.futures.wait(
+                    remaining, timeout=min(budget, 0.15), return_when=concurrent.futures.FIRST_COMPLETED
+                )
+                if not ready:
+                    continue
+                task = ready.pop()
+                remaining.remove(task)
+                i += 1
                 name, q = pending[task]
                 try:
                     rows = task.result()
@@ -657,25 +774,59 @@ def generate(
                     f"正在查找资料…  {i}/{len(pending)}",
                     detail,
                 )
+            for task in remaining:
+                failed += 1
+                name, _ = pending[task]
+                detail = f"{name} · 等待超时"
+                logs.append(detail)
+                progress(end, "正在整理已收到的资料…", detail)
+        finally:
+            finished.set()
+            # Ignore late responses. Never let abandoned work write a report.
+            pool.shutdown(wait=False, cancel_futures=True)
         return gathered, failed, len(jobs)
 
     progress(12, "正在查找相关资料…", "、".join(queries))
     gathered, failed, total = gather(queries, 12, 68)
-    if failed == total and not model:
-        raise UserError("暂时连不上信息源。请检查网络，稍后再试。")
     progress(70, "正在筛选和去重…", "")
+
+    def choose(topic, rows, seen):
+        return select(
+            rows,
+            topic,
+            excluded,
+            seen,
+            days=days,
+            english=queries.get(topic) or providers.translation(topic),
+            filters=filters,
+        )
+
+    if filters.kind in ("", "资讯") and failed < total:
+        more_queries = {}
+        for topic, rows in gathered.items():
+            alternative = intent.local_query(topic)
+            if (
+                alternative
+                and alternative != topic
+                and alternative != queries[topic]
+                and len(choose(topic, rows, set())) < 3
+            ):
+                more_queries[topic] = alternative
+        if more_queries:
+            extra, errors, requests = gather(more_queries, 70, 74, retry=True)
+            failed += errors
+            total += requests
+            for topic, rows in extra.items():
+                gathered[topic].extend(rows)
     seen = set()
-    groups = {
-        t: select(rows, t, excluded, seen, days=days, english=queries[t] or providers.translation(t))
-        for t, rows in gathered.items()
-    }
+    groups = {topic: choose(topic, rows, seen) for topic, rows in gathered.items()}
     if model and not any(groups.values()) and set(queries) != set(topics):
-        progress(71, "换回原来的关键词再找一次…", "")
-        original, more, extra_total = gather(dict.fromkeys(topics, ""), 71, 78)
+        progress(75, "换回原来的关键词再找一次…", "")
+        original, more, extra_total = gather(dict.fromkeys(topics, ""), 75, 78)
         failed += more
         total += extra_total
         groups = {
-            t: select(rows, t, excluded, seen, days=days, english=providers.translation(t))
+            t: select(rows, t, excluded, seen, days=days, english=providers.translation(t), filters=filters)
             for t, rows in original.items()
         }
     count = sum(map(len, groups.values()))

@@ -59,12 +59,49 @@ FEEDS.update(
     }
 )
 ALIASES = {
+    "全固态电池": "all solid state battery",
+    "固态电池": "solid state battery",
+    "锂离子电池": "lithium ion battery",
+    "钠离子电池": "sodium ion battery",
     "钙钛矿太阳能电池": "perovskite solar cell",
     "钙钛矿": "perovskite",
     "开源大模型": "open source LLM",
     "大语言模型": "LLM",
-    "开源语音模型": "speech",
     "语音识别": "speech recognition",
+    "语音合成": "speech synthesis",
+    "开源语音模型": "speech",
+    "数据分析": "data analysis",
+    "数据可视化": "data visualization",
+    "图像识别": "image recognition",
+    "目标检测": "object detection",
+    "自然语言处理": "natural language processing",
+    "文本分类": "text classification",
+    "机器翻译": "machine translation",
+    "自动驾驶": "autonomous driving",
+    "无人机": "drone",
+    "光伏发电": "photovoltaic power",
+    "太阳能电池": "solar cell",
+    "海洋微塑料": "marine microplastics",
+    "微塑料": "microplastics",
+    "碳捕集": "carbon capture",
+    "气候变暖": "global warming",
+    "海洋酸化": "ocean acidification",
+    "全球变暖": "global warming",
+    "光伏": "photovoltaic",
+    "风力发电": "wind power",
+    "电池回收": "battery recycling",
+    "储能": "energy storage",
+    "可再生能源": "renewable energy",
+    "材料科学": "materials science",
+    "图神经网络": "graph neural network",
+    "强化学习": "reinforcement learning",
+    "推荐系统": "recommender systems",
+    "开源软件": "open source software",
+    "量子纠错": "quantum error correction",
+    "量子通信": "quantum communication",
+    "数据库": "database",
+    "图像生成": "image generation",
+    "向量数据库": "vector database",
     "大模型": "LLM",
     "通义千问": "Qwen",
     "人工智能": "AI",
@@ -83,7 +120,7 @@ ALIASES = {
     "游戏": "gaming",
 }
 TECH = r"编译器|编程|开源|软件开发|开发工具|程序设计|代码|数据库|操作系统|GitHub|\b(?:Rust|Python|Linux|JavaScript|TypeScript|Golang|compiler|programming)\b|open.source"
-MODELS = r"大模型|语言模型|语音模型|视频模型|图像模型|扩散模型|开源模型|模型权重|Hugging Face|LLM|\bQwen|DeepSeek|Llama"
+MODELS = r"语音识别模型|语音合成模型|大模型|语言模型|语音模型|视频模型|图像模型|扩散模型|开源模型|模型权重|Hugging Face|LLM|\bQwen|DeepSeek|Llama"
 PAPERS = (
     r"论文|期刊|研究进展|学术|科研|文献|实验研究|预印本|\b(?:papers?|journals?|research|preprint|arxiv)\b"
 )
@@ -93,42 +130,53 @@ def translation(topic):
     if "编译器" in topic and "rust" in topic.casefold():
         return "Rust compiler"
     names = re.findall(r"[a-zA-Z][a-zA-Z0-9.+#-]*", topic)
-    if names:
-        return " ".join(names)
-    return next((v for k, v in ALIASES.items() if k in topic), "")
+    names = [n for n in names if n.lower() not in {"github", "arxiv"}]
+    # Prefer the most specific complete phrase, even in mixed-language queries.
+    phrase = max((k for k in ALIASES if k in topic), key=len, default="")
+    if phrase and ALIASES[phrase].casefold() not in " ".join(names).casefold():
+        names.append(ALIASES[phrase])
+    return " ".join(names)
 
 
-def routes(topic, english=""):
-    """Always query the user's subject. Add relevant indexes and fixed feeds only."""
+def routes(topic, english="", *, kind="", language=""):
+    """Restrict upstream requests as well as results when an explicit type is requested."""
     alt = english or translation(topic)
     combined = topic + " " + alt
-    jobs = [(name, topic) for name in NEWS]
-    if english and english.casefold() != topic.casefold():
-        jobs.append(("Bing 新闻", english))
-    if re.search(PAPERS, combined, re.IGNORECASE):
+    jobs = [] if kind and kind != "资讯" else [(name, topic) for name in NEWS]
+    news_alt = alt if language == "英文" else english
+    if jobs and news_alt and language != "中文" and news_alt.casefold() != topic.casefold():
+        jobs.append(("Bing 新闻", news_alt))
+    if kind == "论文" or (not kind and re.search(PAPERS, combined, re.IGNORECASE)):
         query = alt or re.sub("论文|期刊|学术|文献|研究进展", "", topic).strip() or topic
+        if language == "中文" and re.search(r"[\u3400-\u9fff]", topic):
+            query = re.sub("论文|期刊|学术|文献|研究进展", "", topic).strip() or topic
         jobs.extend((name, query) for name in ("OpenAlex", "Crossref"))
-    if re.search(MODELS, combined, re.IGNORECASE):
+    if kind == "模型" or (not kind and re.search(MODELS, combined, re.IGNORECASE)):
         model = re.search(
             r"(?:qwen|llama|deepseek|gemma|mistral|whisper|glm)[\w.-]*", combined, re.IGNORECASE | re.ASCII
         )
-        jobs.append(
-            (
-                "Hugging Face",
-                model[0]
-                if model
-                else (
+        if model:
+            jobs.append(("Hugging Face", model[0]))
+        elif re.search(r"语音识别|speech recognition", combined, re.IGNORECASE):
+            jobs.append(("Hugging Face", "whisper"))
+        else:
+            jobs.append(
+                (
+                    "Hugging Face",
                     "LLM"
                     if re.search(r"LLM|大模型|语言模型", combined, re.IGNORECASE)
-                    else (alt or topic).split()[0]
-                ),
+                    else (alt or topic).split()[0],
+                )
             )
-        )
-    if re.search(TECH, combined, re.IGNORECASE):
+    if kind == "开源项目" or (not kind and re.search(TECH, combined, re.IGNORECASE)):
         tech_query = re.sub(
             r"\b(?:recent|new|latest|advances|open[- ]source)\b", "", alt, flags=re.IGNORECASE
         ).strip()
-        jobs.extend((name, tech_query or topic) for name in ("GitHub", "Hacker News"))
+        jobs.append(("GitHub", tech_query or topic))
+        if not kind:
+            jobs.append(("Hacker News", tech_query or topic))
+    if kind and kind != "资讯":
+        return jobs
     for name, (pattern, _) in FEEDS.items():
         if re.search(pattern, combined, re.IGNORECASE):
             jobs.append((name, ""))
@@ -154,6 +202,7 @@ def endpoint(name, query, days):
         params = {
             "search": query,
             "per_page": 20,
+            "select": "id,doi,title,publication_date,primary_location,type,is_retracted",
             "filter": f"from_publication_date:{start},to_publication_date:{today}",
         }
     elif name == "Crossref":
@@ -198,6 +247,15 @@ def parse_index(name, raw, safe_link, clean):
                 link = "https://huggingface.co/" + url.quote(title)
                 excerpt = r.get("pipeline_tag") or ""
             elif name == "OpenAlex":
+                if r.get("type") in {
+                    "book",
+                    "book-chapter",
+                    "paratext",
+                    "editorial",
+                    "erratum",
+                    "retraction",
+                } or r.get("is_retracted"):
+                    continue
                 loc = r.get("primary_location") or {}
                 source = (loc.get("source") or {}).get("display_name") or name
                 title, link, date = (
@@ -206,6 +264,16 @@ def parse_index(name, raw, safe_link, clean):
                     r["publication_date"],
                 )
             else:
+                if r.get("type") in {
+                    "book",
+                    "book-chapter",
+                    "reference-entry",
+                    "monograph",
+                    "book-section",
+                    "book-part",
+                    "component",
+                }:
+                    continue
                 parts = r["published"]["date-parts"][0]
                 if len(parts) != 3:
                     continue
