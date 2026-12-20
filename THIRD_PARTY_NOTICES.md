@@ -12,4 +12,4 @@ The web UI includes local styling and JavaScript written for this project. No ex
 
 The desktop executable embeds CPython, Tcl/Tk, OpenSSL and the PyInstaller bootloader. The About window includes their notices. OpenSSL is distributed under Apache License 2.0, copyright The OpenSSL Project Authors. PyInstaller's bootloader exception applies to the packaged application. No Python package installation is required by the user.
 
-Desktop queries go to Bing News and Google News. Publication names, headlines and linked articles belong to their respective owners.
+Desktop queries go to Bing News, Google News and selected [specialist indexes and publishers](docs/CHANNELS_ZH.md). Magpie and other model services are optional, separately provided integrations. No model, account or third-party gateway is bundled. Publication names, headlines and linked articles belong to their respective owners.

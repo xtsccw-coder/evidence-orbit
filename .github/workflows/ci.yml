@@ -13,7 +13,7 @@ jobs:
         with:
           python-version: '3.11'
       - name: Compile Python modules
-        run: python -m py_compile EvidenceOrbit.pyw 证据轨道.pyw scripts/desktop_app.py scripts/briefing.py packaging/build_windows.py build_site.py export_share.py llm_client.py radar_ops.py radar_llm_writer.py render_daily.py specials_ops.py specials_llm_writer.py tabloid_ops.py scripts/control_center.py scripts/evidence_orbit.py scripts/doctor.py
+        run: python -m py_compile EvidenceOrbit.pyw 证据轨道.pyw scripts/desktop_app.py scripts/briefing.py scripts/ai.py scripts/providers.py scripts/model_dialog.py packaging/build_windows.py build_site.py export_share.py llm_client.py radar_ops.py radar_llm_writer.py render_daily.py specials_ops.py specials_llm_writer.py tabloid_ops.py scripts/control_center.py scripts/evidence_orbit.py scripts/doctor.py
       - name: Validate empty public state
         run: python radar_ops.py validate --sync-csv
       - name: Build static portal

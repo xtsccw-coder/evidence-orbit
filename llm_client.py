@@ -8,8 +8,8 @@ Supports:
   - Anthropic Messages API (Claude official & compatible proxies)
   - Google Gemini REST API (generativelanguage.googleapis.com)
 
-API keys are stored ONLY locally in `llm_config.local.json`, masked in all UI
-responses, and never included in exported reports or share bundles.
+The command-line profile manager uses llm_config.local.json. The desktop app
+passes a separate in-memory profile and handles optional Windows storage itself.
 """
 
 from __future__ import annotations
@@ -573,6 +573,12 @@ def _read_bounded(resp: Any, limit: int = MAX_RESPONSE_BYTES) -> bytes:
     return b"".join(chunks)
 
 
+class NoModelRedirect(urllib.request.HTTPRedirectHandler):
+    """Keep keys and prompts on the configured origin."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise RuntimeError("模型接口返回重定向，请直接填写最终地址。")
+
+
 def _post_json(url: str, headers: dict[str, str], body: dict[str, Any], timeout_sec: int) -> tuple[int, dict[str, Any] | str]:
     raw_body = json.dumps(body, ensure_ascii=False).encode("utf-8")
     req_headers = {
@@ -585,9 +591,9 @@ def _post_json(url: str, headers: dict[str, str], body: dict[str, Any], timeout_
     # Bypass system proxy strictly for localhost / 127.0.0.1 runtimes (Ollama / LM Studio)
     host = (urllib.parse.urlsplit(url).hostname or "").strip().lower()
     opener = (
-        urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        urllib.request.build_opener(NoModelRedirect(), urllib.request.ProxyHandler({}))
         if host in ("127.0.0.1", "localhost", "::1")
-        else urllib.request.build_opener()
+        else urllib.request.build_opener(NoModelRedirect())
     )
     try:
         with opener.open(req, timeout=timeout_sec) as resp:
@@ -666,6 +672,10 @@ def _call_openai_compat(
             "max_tokens": mtok,
             "stream": False,
         }
+        if "api.openai.com/" in base_url:
+            payload["max_completion_tokens"] = payload.pop("max_tokens")
+        if profile.get("provider") == "Magpie" or model_name.lower().startswith(("gpt-5", "gpt-6")):
+            return payload
         # Reasoning models (e.g. o1/o3/deepseek-reasoner) often dislike temperature or response_format
         low_m = model_name.lower()
         if not (low_m.startswith("o1") or low_m.startswith("o3") or low_m.startswith("o4") or "reasoner" in low_m):

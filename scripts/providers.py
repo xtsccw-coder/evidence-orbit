@@ -1,0 +1,214 @@
+"""Topic routing and public metadata adapters. No credentials or user-defined URLs."""
+
+from __future__ import annotations
+
+import json
+import re
+import urllib.parse as url
+from datetime import datetime, timedelta, timezone
+
+NEWS = ("Bing 新闻", "Google 新闻")
+FEEDS = {
+    "IT之家": (
+        r"科技|数码|手机|硬件|显卡|芯片|电脑|游戏|安卓|苹果|Windows|Android",
+        "https://www.ithome.com/rss/",
+    ),
+    "量子位": (r"人工智能|大模型|机器人|深度学习|\bAI\b|LLM", "https://www.qbitai.com/feed"),
+    "OpenAI": (r"OpenAI|ChatGPT|\bGPT", "https://openai.com/news/rss.xml"),
+    "DeepMind": (r"DeepMind|Gemini|谷歌模型", "https://deepmind.google/blog/rss.xml"),
+    "NVIDIA": (r"NVIDIA|英伟达|显卡|GPU|CUDA", "https://blogs.nvidia.com/feed/"),
+    "NASA": (
+        r"航天|天文|行星|火星|太空|空间站|NASA|space|astronomy",
+        "https://www.nasa.gov/rss/dyn/breaking_news.rss",
+    ),
+    "ScienceDaily": (
+        r"科研|研究|科学|气候|生态|物理|生物|地质|research|science|climate",
+        "https://www.sciencedaily.com/rss/top/science.xml",
+    ),
+    "BBC World": (r"国际|全球|世界|外交|地缘|world|global", "https://feeds.bbci.co.uk/news/world/rss.xml"),
+    "The Hacker News": (
+        r"网络安全|信息安全|数据泄露|cybersecurity|data breach",
+        "https://feeds.feedburner.com/TheHackersNews",
+    ),
+    "Steam": (r"Steam|游戏|电竞|gaming", "https://store.steampowered.com/feeds/news.xml"),
+}
+KINDS = {
+    "GitHub": "开源项目",
+    "Hacker News": "技术社区",
+    "Hugging Face": "模型",
+    "OpenAlex": "论文",
+    "Crossref": "论文",
+}
+ALIASES = {
+    "钙钛矿太阳能电池": "perovskite solar cell",
+    "钙钛矿": "perovskite",
+    "开源大模型": "open source LLM",
+    "大语言模型": "LLM",
+    "开源语音模型": "speech",
+    "语音识别": "speech recognition",
+    "大模型": "LLM",
+    "通义千问": "Qwen",
+    "人工智能": "AI",
+    "机器人": "robotics",
+    "计算机视觉": "computer vision",
+    "量子计算": "quantum computing",
+    "机器学习": "machine learning",
+    "深度学习": "deep learning",
+    "气候变化": "climate change",
+    "全球经济": "global economy",
+    "网络安全": "cybersecurity",
+    "英伟达": "NVIDIA",
+    "航天": "space",
+    "天文": "astronomy",
+    "火星": "Mars",
+    "游戏": "gaming",
+}
+TECH = r"编译器|编程|开源|软件开发|开发工具|程序设计|代码|数据库|操作系统|GitHub|\b(?:Rust|Python|Linux|JavaScript|TypeScript|Golang|compiler|programming)\b|open.source"
+MODELS = r"大模型|语言模型|语音模型|视频模型|图像模型|扩散模型|开源模型|模型权重|Hugging Face|LLM|\bQwen|DeepSeek|Llama"
+PAPERS = (
+    r"论文|期刊|研究进展|学术|科研|文献|实验研究|预印本|\b(?:papers?|journals?|research|preprint|arxiv)\b"
+)
+
+
+def translation(topic):
+    if "编译器" in topic and "rust" in topic.casefold():
+        return "Rust compiler"
+    names = re.findall(r"[a-zA-Z][a-zA-Z0-9.+#-]*", topic)
+    if names:
+        return " ".join(names)
+    return next((v for k, v in ALIASES.items() if k in topic), "")
+
+
+def routes(topic, english=""):
+    """Always query the user's subject. Add relevant indexes and fixed feeds only."""
+    alt = english or translation(topic)
+    combined = topic + " " + alt
+    jobs = [(name, topic) for name in NEWS]
+    if english and english.casefold() != topic.casefold():
+        jobs.append(("Bing 新闻", english))
+    if re.search(PAPERS, combined, re.IGNORECASE):
+        query = alt or re.sub("论文|期刊|学术|文献|研究进展", "", topic).strip() or topic
+        jobs.extend((name, query) for name in ("OpenAlex", "Crossref"))
+    if re.search(MODELS, combined, re.IGNORECASE):
+        model = re.search(
+            r"(?:qwen|llama|deepseek|gemma|mistral|whisper|glm)[\w.-]*", combined, re.IGNORECASE | re.ASCII
+        )
+        jobs.append(
+            (
+                "Hugging Face",
+                model[0]
+                if model
+                else (
+                    "LLM"
+                    if re.search(r"LLM|大模型|语言模型", combined, re.IGNORECASE)
+                    else (alt or topic).split()[0]
+                ),
+            )
+        )
+    if re.search(TECH, combined, re.IGNORECASE):
+        tech_query = re.sub(
+            r"\b(?:recent|new|latest|advances|open[- ]source)\b", "", alt, flags=re.IGNORECASE
+        ).strip()
+        jobs.extend((name, tech_query or topic) for name in ("GitHub", "Hacker News"))
+    for name, (pattern, _) in FEEDS.items():
+        if re.search(pattern, combined, re.IGNORECASE):
+            jobs.append((name, ""))
+    return list(dict.fromkeys(jobs))[:10]
+
+
+def endpoint(name, query, days):
+    today = datetime.now(timezone.utc).date()
+    start = today - timedelta(days=days)
+    if name in FEEDS:
+        return FEEDS[name][1]
+    if name == "GitHub":
+        base = "https://api.github.com/search/repositories"
+        params = {"q": f"{query} pushed:>={start} stars:>=5", "per_page": 20}
+    elif name == "Hacker News":
+        base = "https://hn.algolia.com/api/v1/search_by_date"
+        params = {"query": query, "tags": "story", "hitsPerPage": 25}
+    elif name == "Hugging Face":
+        base = "https://huggingface.co/api/models"
+        params = {"search": query, "sort": "lastModified", "limit": 25}
+    elif name == "OpenAlex":
+        base = "https://api.openalex.org/works"
+        params = {
+            "search": query,
+            "per_page": 20,
+            "filter": f"from_publication_date:{start},to_publication_date:{today}",
+        }
+    elif name == "Crossref":
+        base = "https://api.crossref.org/works"
+        params = {
+            "query.bibliographic": query,
+            "rows": 20,
+            "filter": f"from-pub-date:{start},until-pub-date:{today}",
+        }
+    else:
+        raise ValueError("unknown source")
+    return base + "?" + url.urlencode(params)
+
+
+def parse_index(name, raw, safe_link, clean):
+    data = json.loads(raw)
+    if name == "Crossref":
+        records = data["message"]["items"]
+    elif name == "Hugging Face":
+        records = data
+    else:
+        records = data[{"OpenAlex": "results", "GitHub": "items", "Hacker News": "hits"}[name]]
+    if not isinstance(records, list):
+        raise TypeError("invalid index")
+    rows = []
+    for r in records[:50]:
+        try:
+            source, excerpt = name, ""
+            if name == "GitHub":
+                title, link, date = r["full_name"], r["html_url"], r["pushed_at"]
+                excerpt = r.get("description") or ""
+            elif name == "Hacker News":
+                title, link, date = (
+                    r["title"],
+                    r.get("url") or "https://news.ycombinator.com/item?id=" + r["objectID"],
+                    r["created_at"],
+                )
+            elif name == "Hugging Face":
+                if r.get("private"):
+                    continue
+                title, date = r["id"], r["lastModified"]
+                link = "https://huggingface.co/" + url.quote(title)
+                excerpt = r.get("pipeline_tag") or ""
+            elif name == "OpenAlex":
+                loc = r.get("primary_location") or {}
+                source = (loc.get("source") or {}).get("display_name") or name
+                title, link, date = (
+                    r["title"],
+                    r.get("doi") or loc.get("landing_page_url") or r["id"],
+                    r["publication_date"],
+                )
+            else:
+                parts = r["published"]["date-parts"][0]
+                if len(parts) != 3:
+                    continue
+                date = datetime(*parts).date().isoformat()
+                title, link = r["title"][0], r["URL"]
+                source = (r.get("container-title") or [name])[0] or name
+            dt = datetime.fromisoformat(date.replace("Z", "+00:00"))
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            link = safe_link(link)
+            title = clean(title)[:220]
+            if title and link:
+                rows.append(
+                    {
+                        "title": title,
+                        "source": clean(source)[:80],
+                        "url": link,
+                        "stamp": dt.timestamp(),
+                        "date": dt.astimezone().strftime("%Y-%m-%d"),
+                        "excerpt": clean(excerpt)[:240],
+                    }
+                )
+        except (IndexError, KeyError, ValueError, TypeError, AttributeError, OverflowError, OSError):
+            continue
+    return rows

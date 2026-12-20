@@ -22,3 +22,6 @@ checkpoints/*
 /build/
 *.spec
 .venv/
+
+model.dat
+.ruff_cache/
