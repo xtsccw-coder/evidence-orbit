@@ -761,7 +761,11 @@ def _parse_catalog_feed(xml_text: str, entry: dict[str, Any], seen_urls: set[str
     return items
 
 
-def fetch_catalog(limit: int, seen_urls: set[str]) -> dict[str, Any]:
+def fetch_catalog(
+    limit: int,
+    seen_urls: set[str],
+    categories: set[str] | None = None,
+) -> dict[str, Any]:
     catalog, err = load_json_file(SOURCE_CATALOG_JSON)
     if err or not isinstance(catalog, dict):
         return {"status": "failed", "error": err or "invalid source catalog", "sources": {}}
@@ -769,6 +773,8 @@ def fetch_catalog(limit: int, seen_urls: set[str]) -> dict[str, Any]:
     results: dict[str, Any] = {}
     for entry in entries:
         if not isinstance(entry, dict) or entry.get("enabled") is False:
+            continue
+        if categories and str(entry.get("category") or "") not in categories:
             continue
         source_id = str(entry.get("id") or "").strip() or "unknown"
         url = str(entry.get("url") or "").strip()
@@ -793,7 +799,8 @@ def cmd_fetch_catalog(args: argparse.Namespace) -> int:
     events, _ = load_json_file(EVENTS_JSON)
     candidates, _ = load_json_file(CANDIDATES_JSON)
     seen_urls = collect_seen_urls(events if isinstance(events, list) else [], candidates if isinstance(candidates, list) else [])
-    payload_sources = fetch_catalog(args.limit, seen_urls)
+    categories = {str(value).strip() for value in (args.category or []) if str(value).strip()}
+    payload_sources = fetch_catalog(args.limit, seen_urls, categories or None)
     sources_map = payload_sources.get("sources", {})
     failed = [key for key, value in sources_map.items() if value.get("status") != "ok"]
     payload = {
@@ -1308,6 +1315,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_catalog.add_argument(
         "--limit", type=int, default=12, help="Maximum items per source (default: 12)"
+    )
+    p_catalog.add_argument(
+        "--category",
+        action="append",
+        default=[],
+        help="Only fetch a catalog category. Repeat this option to select multiple categories.",
     )
     p_catalog.add_argument("--out", type=str, default=None, help="Optional output JSON path")
     p_catalog.set_defaults(func=cmd_fetch_catalog)
