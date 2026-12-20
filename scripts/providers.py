@@ -58,7 +58,68 @@ FEEDS.update(
         for name, (slug, pattern) in CHINA_NEWS.items()
     }
 )
+RELEASES = {
+    "Python 发布": (r"(?<![a-z])(?:c?python)(?![a-z])", "python/cpython"),
+    "VS Code 发布": (r"vs ?code|visual studio code", "microsoft/vscode"),
+    "pandas 发布": (r"(?<![a-z])pandas(?![a-z])", "pandas-dev/pandas"),
+    "Ollama 发布": (r"ollama", "ollama/ollama"),
+    "Transformers 发布": (
+        r"hugging ?face transformers|transformers\s*(?:库|版本|更新|发布|release)",
+        "huggingface/transformers",
+    ),
+    "Godot 发布": (r"godot", "godotengine/godot"),
+    "Blender 发布": (r"blender", "blender/blender"),
+    "uv 发布": (r"python.{0,12}uv|uv.{0,10}python|uv\s*(?:包管理器|版本|发布|更新)", "astral-sh/uv"),
+}
+SPECIAL_FEEDS = {
+    "Rust 博客": (r"(?<![a-z])rust(?![a-z])|cargo|crates\.io", "https://blog.rust-lang.org/feed.xml"),
+    "Python 博客": (r"python", "https://blog.python.org/feeds/posts/default"),
+    "Nature": (
+        r"nature|自然杂志|自然期刊|科学|天文|气候|物理|生态|科研|quantum|climate",
+        "https://www.nature.com/nature.rss",
+    ),
+}
+SECTIONS = {
+    "BBC 体育": (
+        "体育|足球|网球|篮球|英超|世界杯|sport|football|tennis|basketball",
+        "https://feeds.bbci.co.uk/sport/rss.xml",
+    ),
+    "BBC 文艺": (
+        r"电影|艺术|音乐|娱乐|戏剧|\bart\b|film|music|theatre",
+        "https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml",
+    ),
+    "BBC 科学与环境": (
+        "科学|环境|气候|生态|天文|science|climate|environment",
+        "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml",
+    ),
+    "卫报 图书": (
+        "图书|文学|新书|书评|小说|fiction|books|literature",
+        "https://www.theguardian.com/books/rss",
+    ),
+    "卫报 电影": ("电影|影评|导演|film|movie|cinema", "https://www.theguardian.com/film/rss"),
+    "卫报 音乐": ("音乐|乐队|专辑|演唱会|music|concert|album", "https://www.theguardian.com/music/rss"),
+    "卫报 环境": ("环境|气候|生态|环保|climate|environment", "https://www.theguardian.com/environment/rss"),
+    "卫报 商业": ("商业|经济|财经|贸易|business|economy|trade", "https://www.theguardian.com/business/rss"),
+}
+FEEDS.update(SECTIONS)
+FEEDS.update(SPECIAL_FEEDS)
+FEEDS.update(
+    {
+        label: (pattern, "https://github.com/" + repo + "/releases.atom")
+        for label, (pattern, repo) in RELEASES.items()
+    }
+)
 ALIASES = {
+    "气候": "climate",
+    "生态": "ecology",
+    "物理": "physics",
+    "电影": "film",
+    "音乐": "music",
+    "书评": "book review",
+    "足球": "football",
+    "网球": "tennis",
+    "篮球": "basketball",
+    "世界杯": "World Cup",
     "全固态电池": "all solid state battery",
     "固态电池": "solid state battery",
     "锂离子电池": "lithium ion battery",
@@ -132,7 +193,16 @@ def translation(topic):
     names = re.findall(r"[a-zA-Z][a-zA-Z0-9.+#-]*", topic)
     names = [n for n in names if n.lower() not in {"github", "arxiv"}]
     # Prefer the most specific complete phrase, even in mixed-language queries.
-    phrase = max((k for k in ALIASES if k in topic), key=len, default="")
+    # Generic cultural terms do not stand in for the title, artist or place requested.
+    phrase = max(
+        (
+            k
+            for k in ALIASES
+            if k in topic and (k not in {"电影", "音乐", "足球", "篮球", "网球", "书评"} or topic == k)
+        ),
+        key=len,
+        default="",
+    )
     if phrase and ALIASES[phrase].casefold() not in " ".join(names).casefold():
         names.append(ALIASES[phrase])
     return " ".join(names)
@@ -178,6 +248,10 @@ def routes(topic, english="", *, kind="", language=""):
     if kind and kind != "资讯":
         return jobs
     for name, (pattern, _) in FEEDS.items():
+        if name in RELEASES and not re.search(
+            r"版本|发布|更新|发行|release|update|version", combined, re.IGNORECASE
+        ):
+            continue
         if re.search(pattern, combined, re.IGNORECASE):
             jobs.append((name, ""))
     return list(dict.fromkeys(jobs))[:10]
@@ -202,7 +276,7 @@ def endpoint(name, query, days):
         params = {
             "search": query,
             "per_page": 20,
-            "select": "id,doi,title,publication_date,primary_location,type,is_retracted",
+            "select": "id,doi,title,publication_date,primary_location,type,is_retracted,abstract_inverted_index",
             "filter": f"from_publication_date:{start},to_publication_date:{today}",
         }
     elif name == "Crossref":
@@ -215,6 +289,19 @@ def endpoint(name, query, days):
     else:
         raise ValueError("unknown source")
     return base + "?" + url.urlencode(params)
+
+
+def abstract_excerpt(index):
+    """Reconstruct only a short prefix, with no allocation based on untrusted offsets."""
+    if not isinstance(index, dict):
+        return ""
+    prefix = {}
+    for word, positions in index.items():
+        if isinstance(positions, list):
+            for pos in positions:
+                if type(pos) is int and 0 <= pos < 60:
+                    prefix[pos] = word[:80]
+    return " ".join(prefix[i] for i in sorted(prefix))[:240]
 
 
 def parse_index(name, raw, safe_link, clean):
@@ -256,6 +343,7 @@ def parse_index(name, raw, safe_link, clean):
                     "retraction",
                 } or r.get("is_retracted"):
                     continue
+                excerpt = abstract_excerpt(r.get("abstract_inverted_index"))
                 loc = r.get("primary_location") or {}
                 source = (loc.get("source") or {}).get("display_name") or name
                 title, link, date = (
@@ -274,6 +362,8 @@ def parse_index(name, raw, safe_link, clean):
                     "component",
                 }:
                     continue
+                if isinstance(r.get("abstract"), str):
+                    excerpt = r["abstract"][:2000]
                 parts = r["published"]["date-parts"][0]
                 if len(parts) != 3:
                     continue

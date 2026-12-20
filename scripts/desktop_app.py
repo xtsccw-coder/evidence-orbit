@@ -284,8 +284,8 @@ class App:
 
     def about(self):
         dialog = tk.Toplevel(self.root)
-        dialog.title("证据轨道 · 0.6.5")
-        self.label(dialog, "证据轨道  /  Evidence Orbit     0.6.5", 13, INK, True).pack(padx=20, pady=14)
+        dialog.title("证据轨道 · 0.6.6")
+        self.label(dialog, "证据轨道  /  Evidence Orbit     0.6.6", 13, INK, True).pack(padx=20, pady=14)
         box = scrolledtext.ScrolledText(dialog, width=72, height=19, wrap="word", font=(FONT, 10))
         box.pack(fill="both", expand=True, padx=18, pady=(0, 18))
         box.insert("end", self.licenses.read_text(encoding="utf-8"))

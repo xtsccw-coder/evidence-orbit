@@ -15,7 +15,7 @@ import urllib.parse as url
 import urllib.request as http
 import xml.etree.ElementTree as ET
 from collections import Counter
-from datetime import datetime
+from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 
@@ -261,7 +261,7 @@ def download(provider, topic, days=30):
     req = http.Request(
         address,
         headers={
-            "User-Agent": "EvidenceOrbit/0.6.5",
+            "User-Agent": "EvidenceOrbit/0.6.6",
             "Accept": "application/json"
             if provider in providers.KINDS
             else "application/rss+xml, application/xml, text/xml",
@@ -273,7 +273,20 @@ def download(provider, topic, days=30):
         raise ValueError("response too large")
     if provider in providers.KINDS:
         return providers.parse_index(provider, raw, safe_link, clean)
-    return parse_feed(raw)
+    rows = parse_feed(raw)
+    if provider in providers.RELEASES:
+        project = provider.removesuffix(" 发布")
+        for row in rows:
+            row["source"] = provider
+            if not contains(row["title"], project):
+                row["title"] = f"{project} · {row['title']}"
+    elif provider in providers.SECTIONS:
+        for row in rows:
+            row["source"] = provider.split(" ")[0]
+    elif provider in providers.SPECIAL_FEEDS:
+        for row in rows:
+            row["source"] = provider
+    return rows
 
 
 def safe_link(value):
@@ -312,7 +325,12 @@ def parse_feed(raw):
     if len(raw) > MAX_BYTES or b"<!ENTITY" in raw.upper() or b"<!DOCTYPE" in raw.upper():
         raise ValueError("unsupported feed")
     root = ET.fromstring(raw)
-    if root.tag.endswith("}RDF"):
+    atom = root.tag in ("{http://www.w3.org/2005/Atom}feed", "feed")
+    if atom:
+        for node in root.iter():
+            node.tag = node.tag.split("}")[-1]
+        nodes = root.findall("./entry")
+    elif root.tag.endswith("}RDF"):
         for node in root.iter():
             node.tag = node.tag.split("}")[-1]
         nodes = root.findall("./item")
@@ -322,7 +340,19 @@ def parse_feed(raw):
         raise ValueError("not RSS")
     items = []
     for node in nodes[:100]:
-        link = safe_link((node.findtext("link") or "").strip())
+        if atom:
+            link = next(
+                (
+                    candidate
+                    for tag in node.findall("link")
+                    if tag.get("rel", "alternate") == "alternate"
+                    and tag.get("type", "text/html") in ("text/html", "application/xhtml+xml")
+                    and (candidate := safe_link(tag.get("href", "").strip()))
+                ),
+                "",
+            )
+        else:
+            link = safe_link((node.findtext("link") or "").strip())
         title = clean(node.findtext("title") or "")[:220]
         if not link or not title:
             continue
@@ -332,7 +362,13 @@ def parse_feed(raw):
         else:
             source = url.urlsplit(link).hostname
         try:
-            dt = parsedate_to_datetime(node.findtext("pubDate") or "")
+            if node.findtext("pubDate"):
+                dt = parsedate_to_datetime(node.findtext("pubDate"))
+            else:
+                iso = node.findtext("published") or node.findtext("updated") or node.findtext("date") or ""
+                dt = datetime.fromisoformat(iso.strip().replace("Z", "+00:00"))
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
             stamp = dt.timestamp()
             date = dt.astimezone().strftime("%Y-%m-%d")
         except (ValueError, TypeError, OverflowError, OSError):
@@ -344,7 +380,15 @@ def parse_feed(raw):
                 "url": link,
                 "date": date,
                 "stamp": stamp,
-                "excerpt": clean(node.findtext("description") or "")[:240],
+                "excerpt": clean(
+                    (
+                        node.findtext("description")
+                        or node.findtext("summary")
+                        or node.findtext("content")
+                        or node.findtext("encoded")
+                        or ""
+                    )[:4000]
+                )[:240],
             }
         )
     return items
@@ -387,8 +431,24 @@ def relevance(row, topic, alt):
     ):
         return 0
     channel = row.get("channel", "")
+    if channel in providers.SPECIAL_FEEDS and topic.casefold() in (
+        channel.casefold(),
+        channel.split(" ")[0].casefold(),
+    ):
+        return 0.85
+    if channel in providers.SECTIONS and topic in channel.split(" ")[-1].split("与"):
+        return 0.80
     if channel.startswith("中新网·") and topic == channel.split("·")[1]:
         return 0.6
+    if channel in providers.RELEASES and re.search(
+        "发布|更新|版本|发行|release|version|update", topic, re.IGNORECASE
+    ):
+        project = channel.removesuffix(" 发布")
+        requested = re.search(r"(?<!\d)\d+(?:\.\d+)+", topic)
+        if requested and not re.search(r"(?<!\d)" + re.escape(requested[0]) + r"(?!\d)", title):
+            return 0
+        if project.casefold().replace(" ", "") in topic.casefold().replace(" ", ""):
+            return 1
     if "世界杯" in topic and not re.search(r"世界杯|world cup|fifa", body):
         return 0
     if (
@@ -458,7 +518,21 @@ def relevance(row, topic, alt):
             continue
         hits = {w for w in words if contains(title, w)}
         extra = {w for w in words - hits if contains(excerpt, w)}
-        if not hits and (not extra or row.get("channel") not in ("GitHub", "Hugging Face")):
+        if not hits and (
+            not extra
+            or (
+                row.get("channel") not in ("GitHub", "Hugging Face")
+                and not (channel in ("Crossref", "OpenAlex") and len(extra) >= 2)
+            )
+        ):
+            continue
+        if (
+            query == alt
+            and channel in providers.SECTIONS
+            and re.search(r"[\u3400-\u9fff]", topic)
+            and topic not in providers.ALIASES
+            and not any(contains(body, k) for k in keywords(topic) if not k.isascii())
+        ):
             continue
         if query == alt and query.isascii() and len(words) >= 2 and len(hits | extra) < 2:
             continue
@@ -469,6 +543,8 @@ def relevance(row, topic, alt):
 
 
 def publisher(source):
+    if source in ("BBC World", "www.bbc.com", "www.bbc.co.uk"):
+        return "bbc"
     if source in ("中国新闻网", "中新网", "中国新闻网客户端", "www.chinanews.com.cn", "www.chinanews.com"):
         return "中新网"
     name = re.sub(r"^(手机|www\.)|(?:新闻中心|财经|科技|新闻|网)$", "", source.casefold().strip())
@@ -553,6 +629,10 @@ def select(items, topic, excluded, seen, *, days=30, english="", now=None, filte
                 bonus -= 0.6
         if channel in providers.FEEDS:
             bonus += 0.10
+        if channel in providers.RELEASES and re.search(
+            r"发布|版本|发行|更新|release|version|update", topic, re.IGNORECASE
+        ):
+            bonus += 0.45
         if kind == "资讯" and (
             title.count("|") >= 3 or re.search(r"\+报名入口|一文看懂|速看[！!]|不看后悔|震惊[！!]", title)
         ):

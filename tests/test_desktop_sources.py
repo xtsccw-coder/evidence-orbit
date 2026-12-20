@@ -52,6 +52,41 @@ class SourceTests(unittest.TestCase):
         c = dict(a, title=a["title"] + "（图）", url="https://example.org/b")
         self.assertEqual(len(b.select([a, c], "茶园", [], set())), 1)
 
+    def test_atom(self):
+        raw = b"""<feed xmlns="http://www.w3.org/2005/Atom">
+          <entry><title>Version 2</title><link rel="self" href="https://example.org/api"/>
+          <link rel="alternate" href="https://example.org/v2"/>
+          <published>2026-05-12T13:00:00Z</published><updated>2026-06-02T13:00:00Z</updated>
+          <summary>&lt;p&gt;Now shipping&lt;/p&gt;</summary></entry>
+          <entry><title>Bad</title><link href="file:///secret"/></entry></feed>"""
+        result = b.parse_feed(raw)
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["url"], "https://example.org/v2")
+        self.assertEqual(result[0]["excerpt"], "Now shipping")
+        self.assertGreater(result[0]["stamp"], 0)
+
+    def test_publication_dates_and_abstracts(self):
+        raw = b'<rdf:RDF xmlns:rdf="urn:rdf" xmlns:dc="urn:dc"><item><title>News</title><link>https://example.org/story</link><dc:date>2026-01-02</dc:date></item></rdf:RDF>'
+        self.assertTrue(b.parse_feed(raw)[0]["stamp"])
+        self.assertEqual(
+            p.abstract_excerpt({"word": [0, 2, 999999999], "another": [1], "bad": [-3]}),
+            "word another word",
+        )
+        self.assertFalse(p.abstract_excerpt(None))
+
+    def test_releases(self):
+        self.assertIn(("Ollama 发布", ""), p.routes("Ollama 版本更新"))
+        self.assertNotIn(("Python 发布", ""), p.routes("Python 数据分析"))
+        self.assertIn(("卫报 电影", ""), p.routes("电影"))
+        self.assertIn(("Nature", ""), p.routes("科研"))
+        self.assertEqual(len(p.FEEDS), 36)
+        self.assertFalse(
+            b.relevance(dict(article("Python 3.12.1"), channel="Python 发布"), "Python 3.13 版本", "")
+        )
+        self.assertTrue(
+            b.relevance(dict(article("Python 3.13.1"), channel="Python 发布"), "Python 3.13 版本", "")
+        )
+
     def test_indexes(self):
         url = "https://example.org/test"
         date = "2026-01-01"
