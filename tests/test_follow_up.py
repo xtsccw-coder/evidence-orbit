@@ -147,6 +147,10 @@ class HistoryTests(unittest.TestCase):
     def test_demo(self):
         s = demo.preview()
         self.assertIn("虚构示例", s)
+        self.assertIn("<h1>阅读站体验版</h1>", s)
+        self.assertIn('<i class="logo"', s)
+        self.assertIn('<div class="compare">', s)
+        self.assertIn("<aside><strong>", s)
         self.assertNotIn("example.org", s)
         self.assertEqual(s.count('data-demo="'), 5)
         self.assertEqual(s.count('class="fresh"'), 3)

@@ -8,60 +8,55 @@
 <title>{headline} · 证据轨道</title>
 <style>
 *{{box-sizing:border-box}}
-:root{{color-scheme:light dark;--bg:#faf9f4;--ink:#202b2b;--soft:#5a6665;--line:#d8dbd3;--green:#006857;--paper:#fffefa;--tint:#e8efea;--accent:#a4401c;--serif:"Source Han Serif SC","Noto Serif CJK SC","Songti SC","SimSun",serif}}
-@media(prefers-color-scheme:dark){{:root{{--bg:#152020;--ink:#ebeee8;--soft:#abbbb6;--line:#3b4c48;--green:#8bd5c1;--paper:#1b2929;--tint:#253c36;--accent:#ffb293}}}}
-body{{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 system-ui,"Microsoft YaHei",sans-serif;overflow-wrap:anywhere}}
-main{{max-width:1030px;margin:auto;padding:28px clamp(20px,5vw,60px) 64px}}
-header,footer,.filters,.compare,nav,.summary,.brand{{display:flex;align-items:center;gap:12px;flex-wrap:wrap}}
-header,footer,.summary,.compare{{justify-content:space-between}}
-header{{padding-bottom:16px;border-bottom:2px solid var(--ink)}}
-.brand{{gap:10px;color:var(--green);font-size:20px;letter-spacing:1px}}
-.brand span{{font:600 11px/1.4 system-ui;letter-spacing:1.8px}}
-time,small,footer,.summary,.compare,.credit,.back{{color:var(--soft);font-size:14px}}
-h1,h2{{font-family:var(--serif);font-weight:700;line-height:1.35}}
-h1{{font-size:clamp(30px,4.8vw,46px);margin:28px 0 8px;letter-spacing:1px}}
-.summary{{gap:6px;margin-bottom:18px}}
-.summary b{{font-weight:600;color:var(--ink)}}
-.credit{{margin:0}}
+:root{{color-scheme:light dark;--bg:#f5f6f2;--ink:#172d31;--soft:#53676e;--line:#d7e1dd;--green:#006957;--paper:#fff;--tint:#e6f2ec;--accent:#a95513;--tag:#fff0dc}}
+@media(prefers-color-scheme:dark){{:root{{--bg:#102023;--ink:#f2f6f3;--soft:#a7bdbb;--line:#344e4a;--green:#75ddbd;--paper:#192d31;--tint:#1b403c;--tag:#4b341f;--accent:#ffca82}}}}
+body{{margin:0;background:var(--bg);color:var(--ink);font:16px/1.66 system-ui,"Microsoft YaHei",sans-serif;overflow-wrap:anywhere}}
+main{{max-width:940px;margin:auto;padding:26px clamp(16px,4vw,42px) 60px}}
+header,footer,.filters,.compare,nav,.summary{{display:flex;align-items:center;gap:12px;flex-wrap:wrap}}
+header,footer,.compare,.summary{{justify-content:space-between}}
+header{{padding:0 0 18px;border-bottom:1px solid var(--line)}}
+header strong{{display:flex;gap:10px;align-items:center;font-size:19px}}
+.logo{{width:29px;height:29px;border:2px solid var(--green);border-radius:50%;position:relative;display:inline-block}}
+.logo:before,.logo:after{{content:"";position:absolute;border-radius:50%;background:var(--green);width:10px;height:10px;top:7px;left:7px}}
+.logo:after{{background:#da913c;top:0;left:18px;width:7px;height:7px}}
+header span{{font-size:11px;letter-spacing:1.8px}}strong,b,article span,aside a{{color:var(--green)}}
+time,small,footer,.summary,.compare{{color:var(--soft);font-size:14px}}
+h1{{font-size:clamp(29px,4.6vw,42px);line-height:1.3;margin:26px 0 8px;letter-spacing:-.5px}}
+.summary{{margin-bottom:22px}}.summary b{{font-size:16px}}.summary span{{font-size:13px}}
 a{{text-decoration:none;color:inherit}}
-a:hover,a:focus-visible{{color:var(--green);text-decoration:underline;text-underline-offset:4px}}
-a:focus-visible,input:focus-visible,button:focus-visible,select:focus-visible{{outline:2px solid var(--green);outline-offset:3px}}
-input,select,button{{font:inherit;font-size:15px;color:inherit;background:var(--paper);padding:8px 12px;border:1px solid var(--line);border-radius:5px}}
+a:hover,a:focus-visible{{color:var(--green);text-decoration:underline}}
+a:focus-visible,input:focus-visible,button:focus-visible,select:focus-visible{{outline:3px solid var(--green);outline-offset:3px}}
+input,select,button{{font:inherit;font-size:15px;background:var(--paper);border:1px solid var(--line);border-radius:9px;color:inherit;padding:10px 12px}}
 button,select{{cursor:pointer}}
 button{{color:var(--green);font-weight:600}}
 button:hover,button[aria-pressed=true]{{background:var(--green);color:var(--paper)}}
 .filters{{gap:8px;flex-wrap:nowrap}}
 input{{min-width:0;flex:1}}select{{max-width:38%}}
-.compare{{justify-content:flex-start;gap:5px;margin:0 0 18px;line-height:1.6}}
-.compare b, .fresh{{color:var(--accent)}}
-.compare button{{font-size:14px;margin-left:7px;border-color:var(--green);padding:3px 12px}}
-nav{{gap:0;margin:16px 0 22px}}nav a{{color:var(--green);font-size:15px;margin:5px 20px 0 0}}nav b{{font-size:12px;margin-left:3px;font-weight:500}}
-[hidden],.single nav,.single section>h2{{display:none!important}}
-#filtered{{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--soft);margin:12px 0}}
-#reset{{border:0;background:none;padding:0;text-decoration:underline;color:var(--green)}}
-section{{scroll-margin-top:18px;margin:28px 0 46px;border-top:1px solid var(--ink);counter-increment:topic}}
-h2{{font-size:26px;margin:18px 0}}
-section>h2:before{{content:counter(topic,decimal-leading-zero);color:var(--accent);font:500 15px Georgia,serif;vertical-align:4px;margin-right:14px}}
-aside{{display:grid;grid-template-columns:96px 1fr;gap:8px 12px;margin:0 0 18px;line-height:1.9}}
-.single aside{{margin-top:18px}}
-aside strong{{font-size:14px;color:var(--green);padding-top:3px;letter-spacing:1px}}
-aside div{{grid-column:2;font-size:17px}}
-aside a{{font:600 13px system-ui;color:var(--green);padding:4px}}
-article{{position:relative;padding:16px 28px 16px 46px;border-top:1px solid var(--line)}}
-article a{{font-size:18px;font-weight:600;display:block;line-height:1.55;scroll-margin-top:32px}}
-article a:visited{{color:var(--soft)}}article a span{{font:500 14px system-ui;color:var(--green);position:absolute;top:20px;right:4px}}
-article a span:first-of-type{{left:0;right:auto;font:16px Georgia,serif;color:var(--soft)}}
-article:has(:target){{background:var(--tint);outline:5px solid var(--tint)}}
-small{{display:block;margin-top:5px}}.meta{{font-size:13px}}
-.fresh{{font:600 12px system-ui;letter-spacing:1px;margin-right:9px;vertical-align:2px}}
-footer{{padding-top:16px;border-top:1px solid var(--ink)}}footer a,.back{{color:var(--green)}}
-@media(max-width:640px){{main{{padding-top:18px}}.brand span{{display:none}}.brand{{font-size:17px}}time{{font-size:12px}}.filters{{flex-wrap:wrap}}input{{flex-basis:100%}}select{{max-width:100%;flex:1}}article{{padding:14px 20px 14px 32px}}article a{{font-size:16px}}article a span:first-of-type{{font-size:14px}}article a span{{top:18px}}.compare{{font-size:13px;gap:3px}}.compare button{{margin:4px 0}}h2{{font-size:22px}}aside{{display:block}}aside div{{font-size:16px;margin-top:6px}}section{{margin-bottom:30px}}.credit{{font-size:13px}}}}
-@media print{{.filters,nav,footer,#filtered,.compare button,.back{{display:none!important}}article,aside{{break-inside:avoid}}main{{padding:0}}h2{{break-after:avoid}}}}
+.compare{{margin:0 0 16px;padding:12px 16px;border-radius:10px;background:var(--tint);justify-content:flex-start;gap:6px}}
+.compare button{{margin-left:auto;font-size:14px;padding:6px 14px}}
+nav{{gap:7px;margin:14px 0}}nav a{{border:1px solid var(--line);border-radius:24px;padding:5px 13px;font-size:14px}}nav a:hover{{background:var(--tint)}}
+[hidden]{{display:none!important}}
+#filtered{{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--soft);margin:12px 0}}#reset{{border:0;background:none;padding:0;text-decoration:underline;color:var(--green)}}
+section{{scroll-margin-top:18px}}
+h2{{font-size:22px;margin:28px 0 12px;line-height:1.5}}
+aside{{background:var(--tint);border-left:4px solid var(--green);padding:18px 22px;margin:0 0 14px;border-radius:4px 12px 12px 4px}}
+aside div{{margin:12px 0 16px}}aside a{{font-weight:700;padding:2px}}aside a:hover{{text-decoration:underline}}
+article{{border:1px solid var(--line);border-bottom:none;padding:18px 22px;background:var(--paper)}}
+article:nth-child(1 of article:not([hidden])){{border-radius:12px 12px 0 0}}article:nth-last-child(1 of article:not([hidden])){{border-bottom:1px solid var(--line);border-radius:0 0 12px 12px}}
+article:nth-child(1 of article:not([hidden])):nth-last-child(1 of article:not([hidden])){{border-radius:12px}}
+article a{{font-size:18px;font-weight:630;display:block;line-height:1.55;scroll-margin-top:40px}}
+article a:visited{{color:var(--soft)}}article a span{{font-size:14px;font-weight:500}}
+article:has(:target){{box-shadow:inset 4px 0 var(--green);background:var(--tint)}}
+small{{display:block;margin-top:6px}}.meta{{font-size:13px}}
+.fresh{{display:inline-block;font:600 12px/1.7 system-ui;color:var(--accent);background:var(--tag);border-radius:5px;padding:1px 6px;margin-right:6px;vertical-align:2px}}
+footer{{margin-top:32px;padding-top:16px;border-top:1px solid var(--line)}}footer a{{color:var(--green)}}
+@media(max-width:610px){{main{{padding-top:18px}}header span{{display:none}}header strong{{font-size:16px}}time{{font-size:12px}}.filters{{flex-wrap:wrap}}input{{flex-basis:100%}}select{{max-width:100%;flex:1}}article,aside{{padding:14px 16px}}article a{{font-size:17px}}.summary{{gap:5px}}.compare button{{margin:4px 0 0}}h2{{font-size:20px}}}}
+@media print{{.filters,nav,footer,#filtered,.compare button{{display:none!important}}article,aside{{break-inside:avoid}}main{{padding:0}}}}
 </style></head>
-<body id="top"><main class="{single}">
-<header><strong class="brand"><svg width="31" height="31" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="16" cy="16" r="5" fill="currentColor"/><circle cx="25.5" cy="6" r="3.6" fill="#d98132" stroke="var(--bg)" stroke-width="1.5"/></svg>证据轨道 <span>EVIDENCE ORBIT</span></strong>{mast_date}</header>
+<body id="top"><main>
+<header><strong><i class="logo" aria-hidden="true"></i>证据轨道 <span>EVIDENCE ORBIT</span></strong>{mast_date}</header>
 <h1>{headline}</h1>
-<div class="summary"><div>近 {days} 天　·　<b>{total}</b> 条资料　·　<b>{sources}</b> 个来源</div>{credit}{notice}</div>
+<div class="summary"><div>近 {days} 天　·　<b>{total}</b> 条资料　·　<b>{sources}</b> 个来源</div><span>{credit}{notice}</span></div>
 {compare}
 <div class="filters">
 <input type="search" aria-label="搜索本页" placeholder="搜索标题、来源或话题">
@@ -113,11 +108,9 @@ function update(){{
   s.count.parentElement.hidden=s.section.hidden;
   visible+=n;
  }}
- const credit=find('.credit[data-model]');
- if(credit)credit.hidden=!sections.some(s=>s.intro&&!s.intro.hidden);
  find('#filtered').hidden=!active;
  find('#filtered span').textContent=visible?'找到 '+visible+' 条资料':'没有符合条件的资料';
- if(fresh)fresh.textContent=onlyNew?'取消只看新增':'只看新增';
+ if(fresh)fresh.textContent=onlyNew?'显示全部':'只看新增';
 }}
 function reset(){{
  input.value='';filter.value='';fresh?.setAttribute('aria-pressed','false');update();

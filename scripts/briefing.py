@@ -238,7 +238,7 @@ def download(provider, topic, days=30):
     req = http.Request(
         address,
         headers={
-            "User-Agent": "EvidenceOrbit/0.6",
+            "User-Agent": "EvidenceOrbit/0.6.1",
             "Accept": "application/json"
             if provider in providers.KINDS
             else "application/rss+xml, application/xml, text/xml",
@@ -551,31 +551,27 @@ def page(groups, *, notes=None, days=30, notice="", baseline=None, demo=False):
     compare = ""
     if baseline is not None:
         compare = (
-            f'<div class="compare">与 {esc(baseline.when)} 的简报相比，新增 <b>{new_count}</b> 条'
+            f'<div class="compare">与 {esc(baseline.when)} 的简报相比，有 <b>{new_count}</b> 条未收录过的资料。'
             + ('<button id="fresh" aria-pressed="false">只看新增</button>' if new_count else "")
             + "</div>"
         )
-    title = next(iter(groups)) if len(groups) == 1 else "专题简报"
+    title = next(iter(groups)) if len(groups) == 1 else "我的专题简报"
+    credit = "点击标题查看原文。"
+    if has_notes:
+        credit = "重点由 AI 根据标题和短摘整理，可能有误。点编号可查看出处。"
     if demo:
-        title = "城市骑行与云南咖啡"
-    disclosure = "重点由 AI 根据标题和短摘整理，可能有误。点编号可查看出处。" if has_notes else ""
+        title = "阅读站体验版"
+        credit = "全部内容均为虚构示例，点击标题试读。"
     return template.format(
-        credit=(
-            ('<p class="credit">' if demo else '<p class="credit" data-model>')
-            + ("虚构示例，点标题试读原文，点编号查看出处。" if demo else disclosure)
-            + "</p>"
-        )
-        if demo or disclosure
-        else "",
-        mast_date='<a class="back" href="./">返回下载页 ↗</a>'
+        credit=credit,
+        mast_date='<a href="./">← 返回下载页</a>'
         if demo
         else "<time>" + datetime.now().strftime("%Y.%m.%d　%H:%M") + "</time>",
-        foot="体验版使用虚构内容，不联网检索，也不调用模型。"
+        foot="仅供体验 · 示例离线生成，不调用模型或检索服务"
         if demo
-        else "本机简报。日期来自公开索引，重要信息请核对原文。",
+        else "仅保存在本机 · 日期来自公开索引，内容未经独立核验",
         compare=compare,
         headline=esc(title),
-        single="single" if len(groups) == 1 else "multiple",
         days=days,
         sources=len(sources),
         notice=esc(notice),
