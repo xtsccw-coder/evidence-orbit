@@ -181,7 +181,7 @@ ALIASES = {
     "游戏": "gaming",
 }
 TECH = r"编译器|编程|开源|软件开发|开发工具|程序设计|代码|数据库|操作系统|GitHub|\b(?:Rust|Python|Linux|JavaScript|TypeScript|Golang|compiler|programming)\b|open.source"
-MODELS = r"语音识别模型|语音合成模型|大模型|语言模型|语音模型|视频模型|图像模型|扩散模型|开源模型|模型权重|Hugging Face|LLM|\bQwen|DeepSeek|Llama"
+MODELS = r"语音识别模型|语音合成模型|大模型|语言模型|语音模型|视频模型|图像模型|扩散模型|开源模型|模型权重|Hugging Face|LLM|(?<![a-z])(?:Qwen|DeepSeek|Llama)"
 PAPERS = (
     r"论文|期刊|研究进展|学术|科研|文献|实验研究|预印本|\b(?:papers?|journals?|research|preprint|arxiv)\b"
 )
@@ -208,6 +208,13 @@ def translation(topic):
     return " ".join(names)
 
 
+def version_query(topic):
+    return bool(
+        re.search(r"版本|发行说明|更新日志|releases?|changelog|version|更新|发布", topic, re.IGNORECASE)
+        and any(re.search(pattern, topic, re.IGNORECASE) for pattern, _ in RELEASES.values())
+    )
+
+
 def routes(topic, english="", *, kind="", language=""):
     """Restrict upstream requests as well as results when an explicit type is requested."""
     alt = english or translation(topic)
@@ -223,7 +230,9 @@ def routes(topic, english="", *, kind="", language=""):
         jobs.extend((name, query) for name in ("OpenAlex", "Crossref"))
     if kind == "模型" or (not kind and re.search(MODELS, combined, re.IGNORECASE)):
         model = re.search(
-            r"(?:qwen|llama|deepseek|gemma|mistral|whisper|glm)[\w.-]*", combined, re.IGNORECASE | re.ASCII
+            r"(?<![a-z])(?:qwen|llama|deepseek|gemma|mistral|whisper|glm)[\w.-]*",
+            combined,
+            re.IGNORECASE | re.ASCII,
         )
         if model:
             jobs.append(("Hugging Face", model[0]))
@@ -238,7 +247,9 @@ def routes(topic, english="", *, kind="", language=""):
                     else (alt or topic).split()[0],
                 )
             )
-    if kind == "开源项目" or (not kind and re.search(TECH, combined, re.IGNORECASE)):
+    if kind == "开源项目" or (
+        not kind and not version_query(topic) and re.search(TECH, combined, re.IGNORECASE)
+    ):
         tech_query = re.sub(
             r"\b(?:recent|new|latest|advances|open[- ]source)\b", "", alt, flags=re.IGNORECASE
         ).strip()
@@ -249,7 +260,7 @@ def routes(topic, english="", *, kind="", language=""):
         return jobs
     for name, (pattern, _) in FEEDS.items():
         if name in RELEASES and not re.search(
-            r"版本|发布|更新|发行|release|update|version", combined, re.IGNORECASE
+            r"版本|发布|更新|发行|release|update|version|changelog", combined, re.IGNORECASE
         ):
             continue
         if re.search(pattern, combined, re.IGNORECASE):

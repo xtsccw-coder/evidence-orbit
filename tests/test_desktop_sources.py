@@ -74,6 +74,15 @@ class SourceTests(unittest.TestCase):
         )
         self.assertFalse(p.abstract_excerpt(None))
 
+    def test_release_intent_is_not_a_repository_or_model_query(self):
+        names = {name for name, _ in p.routes("Ollama 版本发布")}
+        self.assertIn("Ollama 发布", names)
+        self.assertNotIn("Hugging Face", names)
+        self.assertIn(("Hugging Face", "Llama"), p.routes("Llama"))
+        self.assertNotIn("GitHub", dict(p.routes("Python 版本更新")))
+        self.assertFalse(b.relevance(article("Python 入门教程"), "Python 版本更新", "Python"))
+        self.assertTrue(b.relevance(article("Python 3.15 is now available"), "Python 版本更新", "Python"))
+
     def test_releases(self):
         self.assertIn(("Ollama 发布", ""), p.routes("Ollama 版本更新"))
         self.assertNotIn(("Python 发布", ""), p.routes("Python 数据分析"))
@@ -152,6 +161,53 @@ class ModelTests(unittest.TestCase):
             self.assertEqual(payload["model"], "example/model")
             self.assertNotIn("temperature", payload)
             self.assertTrue(headers["Authorization"].startswith("Bearer magpie-"))
+
+    def test_partial_plan_keeps_original_order_and_constraints(self):
+        response = {
+            "topics": [
+                {"query": "云南咖啡", "english": "Yunnan coffee"},
+                {"query": "无关话题", "english": "sports"},
+                {"query": "量子计算", "english": "recipe book"},
+            ],
+            "exclude": ["咖啡"],
+        }
+        topics = ["量子计算", "云南咖啡", "茶园"]
+        with patch.object(ai, "check_gateway"), patch.object(ai, "ask", return_value=response):
+            plan, excluded = ai.plan(self.cfg, "", topics, ["广告"])
+        self.assertEqual(list(plan), topics)
+        self.assertEqual(list(plan.values()), ["", "Yunnan coffee", ""])
+        self.assertEqual(excluded, ["广告"])
+
+    def test_model_cannot_inject_search_operators(self):
+        for suggestion in ("site:example.org", "coffee example.com", "coffee @user", "https://example.org"):
+            with (
+                self.subTest(suggestion=suggestion),
+                patch.object(ai, "check_gateway"),
+                patch.object(
+                    ai, "ask", return_value={"topics": [{"query": "咖啡", "english": suggestion}]}
+                ),
+            ):
+                self.assertEqual(ai.plan(self.cfg, "", ["咖啡"], [])[0], {"咖啡": ""})
+
+    def test_missing_topic_is_searched_even_when_others_succeed(self):
+        calls = []
+
+        def fetch(provider, query):
+            calls.append((provider, query))
+            if not query or query.isascii():
+                return []
+            return [article(query, int(query == "花园")), article(query + "广告", 4)]
+
+        with (
+            tempfile.TemporaryDirectory() as d,
+            patch.object(ai, "plan", return_value=({"茶园": "tea garden", "无关话题": "football"}, [])),
+            patch.object(ai, "digest", return_value={}),
+        ):
+            report = b.generate("茶园、花园，不要广告", folder=Path(d), fetch=fetch, model=self.cfg)
+            self.assertEqual(report["count"], 2)
+            self.assertFalse(report["missing"])
+            self.assertEqual({q for _, q in calls}, {"茶园", "花园", "tea garden"})
+            self.assertNotIn("广告", report["path"].read_text(encoding="utf-8"))
 
     def test_plan_safety(self):
         answer = {

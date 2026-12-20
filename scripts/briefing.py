@@ -261,7 +261,7 @@ def download(provider, topic, days=30):
     req = http.Request(
         address,
         headers={
-            "User-Agent": "EvidenceOrbit/0.6.6",
+            "User-Agent": "EvidenceOrbit/0.6.7",
             "Accept": "application/json"
             if provider in providers.KINDS
             else "application/rss+xml, application/xml, text/xml",
@@ -449,6 +449,16 @@ def relevance(row, topic, alt):
             return 0
         if project.casefold().replace(" ", "") in topic.casefold().replace(" ", ""):
             return 1
+    if (
+        providers.version_query(topic)
+        and channel not in providers.RELEASES
+        and not re.search(
+            r"版本|发布|更新|升级|发行|停止支持|停止维护|预览版|正式版|测试版|上线|修复|releases?|changelog|version|update|upgrade|end.of.life|support ends|now available|are out|v?\d+\.\d+",
+            title,
+            re.IGNORECASE,
+        )
+    ):
+        return 0
     if "世界杯" in topic and not re.search(r"世界杯|world cup|fifa", body):
         return 0
     if (
@@ -508,7 +518,7 @@ def relevance(row, topic, alt):
         "for",
         "research",
     }
-    for query in filter(None, (topic, alt)):
+    for query in dict.fromkeys(filter(None, (topic, alt, providers.translation(topic) if alt else ""))):
         if contains(title, query):
             score = max(score, 1)
             continue
@@ -657,7 +667,8 @@ def select(items, topic, excluded, seen, *, days=30, english="", now=None, filte
             source = row["title"].split("/", 1)[0].casefold()
         keys_for_row = list(history.identities(row["title"], row["url"]))
         key = keys_for_row[0].removeprefix("title:") if keys_for_row else ""
-        if not key or not seen.isdisjoint(keys_for_row) or counts[source] >= 2:
+        cap = 4 if row.get("channel") in providers.RELEASES and providers.version_query(topic) else 2
+        if not key or not seen.isdisjoint(keys_for_row) or counts[source] >= cap:
             continue
         if any(history.similar(key, prev) for prev in keys):
             continue
@@ -786,13 +797,8 @@ def generate(
             constrained = bool(filters != intent.Filters() or intent.QUOTED.search(text))
             if constrained:
                 plan_text = "、".join(topics)
-            planned, model_exclusions = ai.plan(model, plan_text, topics, excluded)
-            # With explicit scope, keep the user's own subject and only add matching translations.
-            if constrained:
-                queries = {topic: planned.get(topic, "") for topic in topics}
-            else:
-                queries = planned
-            excluded = model_exclusions
+            planned, _ = ai.plan(model, plan_text, topics, excluded)
+            queries = {topic: planned.get(topic, "") for topic in topics}
         except Exception as exc:  # noqa: BLE001 - isolate remote failures, never echo response bodies
             notice = "模型暂不可用，已用普通模式整理。"
             logs.append(ai.friendly(exc))
@@ -804,11 +810,14 @@ def generate(
         gathered = {topic: [] for topic in queries}
         jobs = {}
         for topic, alt in queries.items():
-            routes = (
-                [(name, alt) for name in PROVIDERS]
-                if retry
-                else providers.routes(topic, alt, kind=filters.kind, language=filters.language)
-            )
+            if retry:
+                routes = [(name, alt) for name in PROVIDERS]
+            else:
+                routes = providers.routes(topic, kind=filters.kind, language=filters.language)
+                if alt:
+                    # The model can add searches, never replace the user's original set.
+                    additions = providers.routes(topic, alt, kind=filters.kind, language=filters.language)
+                    routes = list(dict.fromkeys([*routes, *additions]))[:10]
             for job in routes:
                 jobs.setdefault(job, []).append(topic)
         failed = 0
@@ -904,24 +913,6 @@ def generate(
                 gathered[topic].extend(rows)
     seen = set()
     groups = {topic: choose(topic, rows, seen) for topic, rows in gathered.items()}
-    if model and not any(groups.values()) and set(queries) != set(topics):
-        progress(75, "换回原来的关键词再找一次…", "")
-        original, more, extra_total = gather(dict.fromkeys(topics, ""), 75, 78)
-        failed += more
-        total += extra_total
-        groups = {
-            t: select(
-                rows,
-                t,
-                excluded,
-                seen,
-                days=days,
-                english=providers.translation(t),
-                filters=filters,
-                baseline=baseline,
-            )
-            for t, rows in original.items()
-        }
     count = sum(map(len, groups.values()))
     if not count and failed == total:
         raise UserError("暂时连不上信息源。请检查网络，稍后再试。")
