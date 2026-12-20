@@ -62,6 +62,11 @@ class RequestTests(unittest.TestCase):
         self.assertFalse(b.relevance(item("Coffee expo"), "云南咖啡", "Yunnan coffee"))
         self.assertTrue(b.relevance(item("Yunnan coffee expo"), "云南咖啡", "Yunnan coffee"))
 
+    def test_avoid_promotional_titles_and_off_topic_items(self):
+        self.assertFalse(b.select([item("夜游攻略+FAQ，闭眼选")], "夜游", ["广告"], set()))
+        self.assertFalse(b.select([item("博物馆春季开幕")], "博物馆夜游", [], set()))
+        self.assertTrue(b.select([item("博物馆夜间开放至零点")], "博物馆夜游", [], set()))
+
     def test_fixed_feeds(self):
         for topic, name in [("博物馆", "文化"), ("世界杯", "体育"), ("咖啡", "生活"), ("高考", "教育")]:
             self.assertIn(("中新网·" + name, ""), providers.routes(topic))

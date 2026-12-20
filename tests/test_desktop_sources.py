@@ -2,6 +2,7 @@ import json
 import os
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -139,6 +140,18 @@ class ModelTests(unittest.TestCase):
         ):
             ai.ask(self.cfg, "", {}, 50)
 
+    def test_natural_editor_language(self):
+        for raw, expected in (
+            ("值得关注的是：版本支持本地运行。", "版本支持本地运行。"),
+            ("总体来看，这项变化仍待核实。", "这项变化仍待核实。"),
+            ("有消息称，新版本可能推迟。", "有消息称，新版本可能推迟。"),
+            ("据报道，厂商计划试点。", "据报道，厂商计划试点。"),
+            ("何时开放？", "何时开放？"),
+            ("作为AI研究工具，版本仍不稳定。", "作为AI研究工具，版本仍不稳定。"),
+            ("他问“值得关注的是谁？”", "他问“值得关注的是谁？”"),
+        ):
+            self.assertEqual(ai.naturalize(raw), expected)
+
     def test_references(self):
         groups = {"茶园": [article()], "咖啡": [article("咖啡", 1)]}
         data = {
@@ -158,6 +171,51 @@ class ModelTests(unittest.TestCase):
         self.assertIn("&lt;script&gt;", html)
         self.assertIn('href="#r1"', html)
         self.assertIn('id="r1"', html)
+
+    def test_caveats_and_disclosure(self):
+        rows = {"茶园": [article(), article("茶园", 1)], "咖啡": [article("咖啡", 2)]}
+        data = {
+            "events": [
+                {"refs": [1], "brief": "有消息称，茶园可能在周六开放。", "limit": "园方尚未公布开放时间。"},
+                {"refs": [2], "brief": "有消息称，茶园可能在周六开放。"},
+                {"refs": [3], "brief": "咖啡馆周日开门。", "limit": "无。"},
+            ]
+        }
+        with patch.object(ai, "check_gateway"), patch.object(ai, "ask", return_value=data):
+            notes = ai.digest(self.cfg, "", rows)
+        self.assertEqual(len(notes["茶园"]), 1)
+        self.assertEqual(notes["咖啡"][0][1], "")
+        doc = b.page(rows, notes=notes)
+        self.assertEqual(doc.count("重点由 AI"), 1)
+        self.assertIn("园方尚未公布开放时间。", doc)
+        self.assertNotIn("还需确认", doc)
+        self.assertNotIn("重点由 AI", b.page(rows))
+
+    def test_skip_does_not_replace_report(self):
+        cancel = b.RunControl()
+        release = threading.Event()
+        done = threading.Event()
+
+        def digest(*args):
+            cancel.skip_notes.set()
+            release.wait(3)
+            done.set()
+            return {"茶园": [("晚到的摘要", "", [1])]}
+
+        with (
+            tempfile.TemporaryDirectory() as d,
+            patch.object(ai, "plan", return_value=({"茶园": ""}, [])),
+            patch.object(ai, "digest", side_effect=digest),
+        ):
+            report = b.generate(
+                "茶园", folder=Path(d), fetch=lambda p, t: [article()], model=self.cfg, cancel=cancel
+            )
+            self.assertFalse(done.is_set())
+            release.set()
+            self.assertTrue(done.wait(1))
+            self.assertIn("已跳过摘要", report["message"])
+            self.assertNotIn("晚到的摘要", report["path"].read_text(encoding="utf-8"))
+            self.assertEqual(len(list(Path(d).glob("*.html"))), 1)
 
     def test_optional_and_failure(self):
         with (

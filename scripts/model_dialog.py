@@ -13,7 +13,7 @@ class ModelDialog:
     def __init__(self, app):
         self.app = app
         w = self.window = tk.Toplevel(app.root)
-        w.title("AI 增强 · 模型设置")
+        w.title("智能整理 · 模型设置")
         w.configure(bg="white")
         w.transient(app.root)
         w.protocol("WM_DELETE_WINDOW", self.close)
@@ -35,12 +35,12 @@ class ModelDialog:
         def label(text, row):
             app.label(box, text, 10, "#52686d").grid(row=row, column=0, sticky="w", padx=(0, 10), pady=7)
 
-        app.label(box, "让 AI 帮你找重点", 15, "#172f34", True).grid(
+        app.label(box, "选择整理简报的模型", 15, "#172f34", True).grid(
             row=0, column=0, columnspan=3, sticky="w"
         )
         app.label(
             box,
-            "开启后会把你的输入、标题和短摘交给所选服务。Magpie 也可能转发到云端，测试和使用都可能产生费用。",
+            "AI 会根据你的输入、标题和短摘写摘要。Magpie 也可能把内容转发到云端。测试和使用都可能收费。",
             10,
             "#52686d",
         ).grid(row=1, column=0, columnspan=3, sticky="ew", pady=(4, 12))

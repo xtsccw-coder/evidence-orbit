@@ -41,6 +41,7 @@ class RunControl:
         self.lock = threading.Lock()
         self.stopped = False
         self.saved = False
+        self.skip_notes = threading.Event()
 
     def stop(self):
         with self.lock:
@@ -52,6 +53,25 @@ class RunControl:
     def check(self):
         if self.stopped:
             raise Cancelled()
+
+    def wait_for_notes(self, write):
+        """A skipped request may finish, but it cannot change the saved report."""
+        result = concurrent.futures.Future()
+
+        def run():
+            try:
+                self.check()
+                result.set_result(None if self.skip_notes.is_set() else write())
+            except Exception as exc:  # noqa: BLE001 - deliver errors to the caller
+                result.set_exception(exc)
+
+        threading.Thread(target=run, daemon=True).start()
+        while not self.skip_notes.is_set():
+            self.check()
+            if result.done():
+                return result.result()
+            self.skip_notes.wait(0.08)
+        return None
 
     def publish(self, src, dest):
         with self.lock:
@@ -218,7 +238,7 @@ def download(provider, topic, days=30):
     req = http.Request(
         address,
         headers={
-            "User-Agent": "EvidenceOrbit/0.5",
+            "User-Agent": "EvidenceOrbit/0.6",
             "Accept": "application/json"
             if provider in providers.KINDS
             else "application/rss+xml, application/xml, text/xml",
@@ -344,6 +364,10 @@ def relevance(row, topic, alt):
         return 0
     if topic == "游戏" and row.get("channel") == "Steam":
         return 0.7
+    if "夜游" in topic and "博物馆" in topic and not re.search(r"博物馆|美术馆|museum", body):
+        return 0
+    if "夜游" in topic and not re.search(r"夜|延时|晚间|零点|夜场|night|evening", body):
+        return 0
     if "骑行" in topic and not re.search(r"骑行|单车|自行车|骑游|骑友|cycling|bicycle", body):
         return 0
     if "编译器" in topic and not re.search(
@@ -433,6 +457,10 @@ def select(items, topic, excluded, seen, *, days=30, english="", now=None):
         if not row["stamp"] or not 0 <= age <= days or not safe_link(row["url"]):
             continue
         title = row["title"]
+        if "广告" in excluded and re.search(
+            r"闭眼选|闭眼入|避坑指南|\+FAQ|必买清单|错过再等", title, re.IGNORECASE
+        ):
+            continue
         if any(contains(title + " " + row["source"], t) for t in blocked):
             continue
         rel = relevance(row, topic, english)
@@ -444,6 +472,10 @@ def select(items, topic, excluded, seen, *, days=30, english="", now=None):
             bonus = -0.25
         if channel in providers.FEEDS:
             bonus = 0.10
+        if re.search(
+            r"闭眼选|闭眼入|必看攻略|错过再等|\+FAQ|避坑指南|天花板|重磅来袭", title, re.IGNORECASE
+        ):
+            bonus -= 0.55
         ranked.append((rel + bonus - 0.48 * age / days, row))
     chosen, keys, counts = [], [], Counter()
     for _, row in sorted(
@@ -471,12 +503,13 @@ def select(items, topic, excluded, seen, *, days=30, english="", now=None):
     return chosen
 
 
-def page(groups, *, notes=None, days=30, notice="", baseline=None):
+def page(groups, *, notes=None, days=30, notice="", baseline=None, demo=False):
     template = Path(__file__).with_name("reader.html").read_text(encoding="utf-8")
     esc = html.escape
     nav, sections = [], []
     sources = set()
     number = new_count = 0
+    has_notes = False
     for num, (topic, rows) in enumerate(groups.items(), 1):
         nav.append(f'<a href="#t{num}">{esc(topic)} <b>{len(rows)}</b></a>')
         articles, events = [], []
@@ -507,30 +540,42 @@ def page(groups, *, notes=None, days=30, notice="", baseline=None):
             )
         for brief, limit, ids in (notes or {}).get(topic, []):
             refs = " ".join(f'<a href="#r{i}" aria-label="查看来源 {i}">[{i}]</a>' for i in ids)
-            caution = f"<small>还需确认　{esc(limit)}</small>" if limit else ""
+            caution = f"<small>{esc(limit)}</small>" if limit else ""
             events.append(f"<div>{esc(brief)} {refs}{caution}</div>")
-        intro = (
-            (
-                "<aside><strong>AI 导读</strong>"
-                + "".join(events)
-                + "<small>根据标题和短摘整理，可能有误。点击编号核对来源。</small></aside>"
-            )
-            if events
-            else ""
-        )
+        intro = ""
+        if events:
+            has_notes = True
+            intro = "<aside><strong>重点整理</strong>" + "".join(events) + "</aside>"
         body = "".join(articles) or f"<p>近 {days} 天没有找到匹配内容。可以扩大时间范围或缩短关键词。</p>"
         sections.append(f'<section id="t{num}"><h2>{esc(topic)}</h2>{intro}{body}</section>')
     compare = ""
     if baseline is not None:
         compare = (
-            f'<div class="compare">与 {esc(baseline.when)} 的简报相比，有 <b>{new_count}</b> 条未收录过的资料。'
+            f'<div class="compare">与 {esc(baseline.when)} 的简报相比，新增 <b>{new_count}</b> 条'
             + ('<button id="fresh" aria-pressed="false">只看新增</button>' if new_count else "")
             + "</div>"
         )
+    title = next(iter(groups)) if len(groups) == 1 else "专题简报"
+    if demo:
+        title = "城市骑行与云南咖啡"
+    disclosure = "重点由 AI 根据标题和短摘整理，可能有误。点编号可查看出处。" if has_notes else ""
     return template.format(
+        credit=(
+            ('<p class="credit">' if demo else '<p class="credit" data-model>')
+            + ("虚构示例，点标题试读原文，点编号查看出处。" if demo else disclosure)
+            + "</p>"
+        )
+        if demo or disclosure
+        else "",
+        mast_date='<a class="back" href="./">返回下载页 ↗</a>'
+        if demo
+        else "<time>" + datetime.now().strftime("%Y.%m.%d　%H:%M") + "</time>",
+        foot="体验版使用虚构内容，不联网检索，也不调用模型。"
+        if demo
+        else "本机简报。日期来自公开索引，重要信息请核对原文。",
         compare=compare,
-        headline=esc(next(iter(groups))) if len(groups) == 1 else "我的专题简报",
-        date=datetime.now().strftime("%Y.%m.%d　%H:%M"),
+        headline=esc(title),
+        single="single" if len(groups) == 1 else "multiple",
         days=days,
         sources=len(sources),
         notice=esc(notice),
@@ -558,7 +603,7 @@ def generate(
         days = time_request(text)[1] or 30
     if type(days) is not int or not 1 <= days <= 90:
         raise UserError("请选择近 1 至 90 天。")
-    progress(4, "正在检查保存位置和阅读模板…", "")
+    progress(4, "正在检查能否保存简报…", "")
     folder = folder or reports_dir()
     folder.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryFile(dir=folder):
@@ -571,12 +616,12 @@ def generate(
         from scripts import ai
 
         cancel.check()
-        progress(8, "AI 正在整理话题和检索词…", "")
+        progress(8, "正在提取关键词…", "")
         cancel.check()
         try:
             queries, excluded = ai.plan(model, time_request(text)[0], topics, excluded)
         except Exception as exc:  # noqa: BLE001 - isolate remote failures, never echo response bodies
-            notice = "AI 暂不可用，已用普通模式整理。"
+            notice = "模型暂不可用，已用普通模式整理。"
             logs.append(ai.friendly(exc))
             progress(10, notice, logs[-1])
             model = None
@@ -613,7 +658,7 @@ def generate(
                 logs.append(detail)
                 progress(
                     start + (end - start) * i // len(pending),
-                    f"正在查找资料，已完成 {i}/{len(pending)} 次查询。",
+                    f"正在查找资料…  {i}/{len(pending)}",
                     detail,
                 )
         return gathered, failed, len(jobs)
@@ -622,14 +667,14 @@ def generate(
     gathered, failed, total = gather(queries, 12, 68)
     if failed == total and not model:
         raise UserError("暂时连不上信息源。请检查网络，稍后再试。")
-    progress(70, "正在排除过期、无关和重复内容…", "")
+    progress(70, "正在筛选和去重…", "")
     seen = set()
     groups = {
         t: select(rows, t, excluded, seen, days=days, english=queries[t] or providers.translation(t))
         for t, rows in gathered.items()
     }
     if model and not any(groups.values()) and set(queries) != set(topics):
-        progress(71, "AI 检索没有结果，正在用原话题再找一次…", "")
+        progress(71, "换回原来的关键词再找一次…", "")
         original, more, extra_total = gather(dict.fromkeys(topics, ""), 71, 78)
         failed += more
         total += extra_total
@@ -644,12 +689,17 @@ def generate(
         raise UserError(f"近 {days} 天没有找到匹配内容。试试更短的关键词或更大的时间范围。")
     cancel.check()
     if model:
-        progress(80, "已找到资料，AI 正在整理导读和出处…", "")
+        progress(80, f"找到了 {count} 条，正在写摘要…", "")
         cancel.check()
         try:
-            notes = ai.digest(model, text, groups)
+            notes = cancel.wait_for_notes(lambda: ai.digest(dict(model, timeout_sec=75), text, groups))
+            if notes is None:
+                notes = {}
+                notice = "已跳过摘要。"
+        except Cancelled:
+            raise
         except Exception as exc:  # noqa: BLE001 - isolate remote failures, never echo response bodies
-            notice = "AI 导读暂不可用，已保留原文列表。"
+            notice = "这次没能生成摘要，已保留原文列表。"
             logs.append(ai.friendly(exc))
             progress(90, notice, logs[-1])
     cancel.check()
@@ -667,7 +717,7 @@ def generate(
         if staging is not None:
             staging.unlink(missing_ok=True)
     missing = [topic for topic in groups if not groups[topic]]
-    message = f"已整理好 {count} 条资料。" + (notice or ("已附 AI 导读。" if notes else ""))
+    message = f"简报已保存，共 {count} 条。" + notice
     if baseline is not None:
         fresh = sum(baseline.is_new(item) for rows in groups.values() for item in rows)
         message = f"共 {count} 条资料，新增 {fresh} 条。" + notice

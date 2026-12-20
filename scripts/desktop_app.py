@@ -87,8 +87,10 @@ class App:
             self.button(top, "关于", self.about, False).pack(side="right")
         body = tk.Frame(wrap, bg=PAPER, padx=22, pady=18, highlightbackground=RULE, highlightthickness=1)
         body.pack(fill="both", expand=True)
-        self.label(body, "今天想了解什么？", 18, INK, True).pack(anchor="w")
-        self.label(body, "可以写一句话，也可以用顿号分开几个话题。", 10, DIM).pack(anchor="w", pady=(4, 12))
+        self.label(body, "想查什么？", 18, INK, True).pack(anchor="w")
+        self.label(body, "多个话题用顿号隔开，也可以写想排除的内容。", 10, DIM).pack(
+            anchor="w", pady=(4, 12)
+        )
         self.input = tk.Text(
             body,
             width=52,
@@ -109,7 +111,7 @@ class App:
         self.input.bind("<<Modified>>", self.changed)
         self.input.bind("<Control-Return>", self.shortcut)
         self.input.bind("<Tab>", self.advance)
-        self.hint = self.label(body, "例如：我想看城市骑行、云南咖啡，不要广告", 10, DIM)
+        self.hint = self.label(body, "比如「最近一周的城市骑行、云南咖啡，不要广告」", 10, DIM)
         self.hint.pack(anchor="w", pady=(8, 10))
         self.compare = tk.Frame(body, bg="#e8f4ef")
         self.clear_compare = self.button(self.compare, "取消对比", self.unfollow, False)
@@ -139,7 +141,7 @@ class App:
         self.remembered = bool(self.model)
         self.switch = tk.Checkbutton(
             options,
-            text="AI 增强",
+            text="智能整理",
             variable=self.enabled,
             command=self.toggle_ai,
             bg=PAPER,
@@ -150,17 +152,17 @@ class App:
         self.switch.pack(side="left", padx=(16, 4))
         self.settings = self.button(options, "模型设置", self.setup, False)
         self.settings.pack(side="right")
-        self.mode = self.label(options, "普通模式 · 免费", 9, DIM)
+        self.mode = self.label(options, "免费模式", 9, DIM)
         self.mode.pack(side="left")
         if restore_error:
             self.mode.configure(text="请重新设置模型")
         self.run_button = self.button(body, "开始生成简报", self.start, True)
         self.run_button.pack(fill="x")
-        self.privacy = self.label(body, "检索词将发送到相关公开信息源。请勿输入隐私信息。", 9, DIM)
+        self.privacy = self.label(body, "搜索时会把关键词发给相关网站，请勿填写个人信息。", 9, DIM)
         self.privacy.pack(anchor="w", pady=(9, 0))
         info = tk.Frame(wrap, bg=BG)
         info.pack(side="bottom", before=body, fill="x", pady=(14, 0))
-        self.status = self.label(info, "准备好了，输入话题就可以开始。", 10, INK, True)
+        self.status = self.label(info, "简报会保存在这台电脑上。", 10, INK, True)
         self.status.pack(anchor="w")
         self.bar = ttk.Progressbar(info, maximum=100, style="Orbit.Horizontal.TProgressbar")
         self.bar.pack(fill="x", pady=(8, 6))
@@ -169,6 +171,7 @@ class App:
         self.toggle = self.button(tools, "▸  进阶信息", self.expand, False)
         self.toggle.pack(side="left")
         self.stop_button = self.button(tools, "停止生成", self.stop, False)
+        self.skip_button = self.button(tools, "跳过摘要，直接保存", self.skip_notes, False)
         self.reader = self.button(tools, "打开阅读站  ↗", self.open_report, True)
         self.log = scrolledtext.ScrolledText(
             info,
@@ -235,7 +238,7 @@ class App:
     def reset_result(self):
         self.reader.pack_forget()
         self.bar["value"] = 0
-        self.status.configure(text="点击「开始生成简报」即可查找。", fg=INK)
+        self.status.configure(text="按 Ctrl + Enter 也能开始。", fg=INK)
         self.run_button.configure(text="开始生成简报")
 
     def unfollow(self):
@@ -256,7 +259,7 @@ class App:
         self.compare.pack(before=self.anchor, fill="x", pady=(0, 8))
         self.input.focus_set()
         self.input.mark_set("insert", "end-1c")
-        self.status.configure(text="话题已填好，可以修改。点开始后会标出新增资料。")
+        self.status.configure(text="可以修改话题。生成后，简报会标出新增内容。")
 
     def setup(self):
         return ModelDialog(self)
@@ -274,17 +277,15 @@ class App:
             return
         if self.enabled.get():
             self.mode.configure(text=self.model["provider"], fg=ACCENT)
-            self.privacy.configure(
-                text="检索词将发给公开信息源。输入、标题和短摘会交给所选模型，可能产生费用。"
-            )
+            self.privacy.configure(text="搜索词会发给相关网站。AI 服务会收到输入、标题和短摘，可能收费。")
         else:
-            self.mode.configure(text="普通模式 · 免费", fg=DIM)
-            self.privacy.configure(text="检索词将发送到相关公开信息源。请勿输入隐私信息。")
+            self.mode.configure(text="免费模式", fg=DIM)
+            self.privacy.configure(text="搜索时会把关键词发给相关网站，请勿填写个人信息。")
 
     def about(self):
         dialog = tk.Toplevel(self.root)
-        dialog.title("证据轨道 · 0.5.0")
-        self.label(dialog, "证据轨道  /  Evidence Orbit     0.5.0", 13, INK, True).pack(padx=20, pady=14)
+        dialog.title("证据轨道 · 0.6.0")
+        self.label(dialog, "证据轨道  /  Evidence Orbit     0.6.0", 13, INK, True).pack(padx=20, pady=14)
         box = scrolledtext.ScrolledText(dialog, width=72, height=19, wrap="word", font=(FONT, 10))
         box.pack(fill="both", expand=True, padx=18, pady=(0, 18))
         box.insert("end", self.licenses.read_text(encoding="utf-8"))
@@ -363,7 +364,7 @@ class App:
         self.running = True
         self.reader.pack_forget()
         self.input.configure(state="disabled")
-        self.run_button.configure(state="disabled", text="正在整理，请稍候…")
+        self.run_button.configure(state="disabled", text="正在生成…")
         self.add_log("")
         self.latest = "正在准备…"
         self.status.configure(text=self.latest, fg=ACCENT)
@@ -401,9 +402,15 @@ class App:
         self.running = False
         self.active = None
         self.stop_button.pack_forget()
+        self.skip_button.pack_forget()
         self.period.configure(state="readonly")
         for widget in (self.switch, self.settings, self.input, self.run_button, self.clear_compare):
             widget.configure(state="normal")
+
+    def skip_notes(self):
+        if self.active:
+            self.active.skip_notes.set()
+            self.skip_button.pack_forget()
 
     def stop(self):
         if self.active and self.active.stop():
@@ -421,6 +428,10 @@ class App:
                 break
             if kind == "progress":
                 percent, hint, line = data
+                if percent == 80:
+                    self.skip_button.pack(side="right")
+                elif percent > 80:
+                    self.skip_button.pack_forget()
                 self.bar["value"] = percent
                 self.latest = hint
                 self.status.configure(text=hint)

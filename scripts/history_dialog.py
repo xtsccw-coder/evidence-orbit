@@ -136,7 +136,7 @@ class HistoryDialog:
         self.follow.configure(state="normal" if r and not self.app.running else "disabled")
         self.read.configure(state="normal" if r else "disabled")
         if r:
-            label = f"{'、'.join(r.topics)}   ·   近 {r.days} 天" + ("   ·   含 AI 导读" if r.ai else "")
+            label = f"{'、'.join(r.topics)}   ·   近 {r.days} 天" + ("   ·   有摘要" if r.ai else "")
             self.info.configure(text=label[:90])
         else:
             self.info.configure(
