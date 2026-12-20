@@ -13,10 +13,11 @@ jobs:
         with:
           python-version: '3.11'
       - name: Compile Python modules
-        run: python -m py_compile build_site.py export_share.py llm_client.py radar_ops.py radar_llm_writer.py render_daily.py specials_ops.py specials_llm_writer.py tabloid_ops.py
+        run: python -m py_compile EvidenceOrbit.pyw build_site.py export_share.py llm_client.py radar_ops.py radar_llm_writer.py render_daily.py specials_ops.py specials_llm_writer.py tabloid_ops.py scripts/control_center.py scripts/evidence_orbit.py scripts/doctor.py
       - name: Validate empty public state
         run: python radar_ops.py validate --sync-csv
       - name: Build static portal
         run: python build_site.py
       - name: Run smoke tests
         run: python -m unittest discover -s tests -v
+

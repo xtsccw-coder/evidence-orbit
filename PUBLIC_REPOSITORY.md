@@ -11,7 +11,7 @@ The personal runtime and the public package are separate by design.
 - Event validation and deduplication
 - Optional model adapters
 - Briefing and static-site rendering
-- Schemas, tests, one-click launchers and documentation
+- Schemas, tests, native `.pyw` app, one-click launchers and documentation
 - Empty or synthetic runtime data only
 
 ## Personal runtime
@@ -21,4 +21,5 @@ The personal copy contains the live event database, feed snapshots, logs, checkp
 Do not copy the personal runtime database into this package. Do not copy this package back into the personal runtime as a replacement for its state files.
 
 The public package can be run independently after a fresh clone. It starts with an empty state and lets each user collect their own sources.
+
 

@@ -92,15 +92,15 @@ details{margin-top:14px;border-top:1px solid #e6eaf2;padding-top:12px}summary{cu
 </style></head>
 <body><main class="wrap">
 <section class="hero"><h1>证据轨道</h1><p>你只要用一句话说“想看什么”。系统会自动识别领域、采集来源、生成阅读站。</p><span class="pill">只在本机运行 · 不上传你的文件</span></section>
-<section class="panel"><h2>你想看什么？</h2><p class="hint">可以随便说，不用选菜单。例如：<br>“我想了解 AI、全球经济和网络安全，不要医疗内容。”<br>“我想看开源项目、论文和电脑硬件。”</p><textarea id="interest" placeholder="把你想关注的领域写在这里…">我想看全球新闻、AI、科学、网络安全和开源项目</textarea><div class="button-row"><button class="btn" id="recognize">先识别我的兴趣</button><button class="btn primary" id="start" disabled>开始采集并生成阅读站</button></div><div id="recognition" class="recognition"><div class="recognition-title">系统理解为</div><div id="chips" class="chips"></div><p id="recognitionNote" class="hint"></p></div></section>
+<section class="panel"><h2>你想看什么？</h2><p class="hint">可以随便说，不用选菜单。例如：<br>“我想了解 AI、全球经济和网络安全，不要医疗内容。”<br>“我想看开源项目、论文和电脑硬件。”</p><textarea id="interest" placeholder="把你想关注的领域写在这里…"></textarea><div class="button-row"><button class="btn" id="recognize">先识别我的兴趣</button><button class="btn primary" id="start" disabled>开始采集并生成阅读站</button></div><div id="recognition" class="recognition"><div class="recognition-title">系统理解为</div><div id="chips" class="chips"></div><p id="recognitionNote" class="hint"></p></div></section>
 <section class="panel"><h2>当前进度</h2><div id="status">还没有开始。先写下你想看的领域，再点击“开始”。</div><details><summary>进阶信息（给熟悉技术的人）</summary><pre id="output">等待操作</pre></details></section>
 <section class="panel"><h2>完成后</h2><p class="hint">采集和生成完成后，点击下面的按钮进入阅读站。以后只要再次打开这个控制中心，就能重复运行。</p><div class="button-row"><button class="btn primary" id="reader" disabled>打开阅读站</button></div><div class="links" style="margin-top:14px"><a href="https://github.com/search?q=evidence+orbit&type=repositories" target="_blank">项目主页</a><a href="/docs/QUICKSTART_ZH.md" target="_blank">中文说明</a></div></section>
 </main><script>
 const interest=document.getElementById('interest'),recognize=document.getElementById('recognize'),start=document.getElementById('start'),reader=document.getElementById('reader'),recognition=document.getElementById('recognition'),chips=document.getElementById('chips'),note=document.getElementById('recognitionNote'),statusEl=document.getElementById('status'),output=document.getElementById('output');let selection=[];
 function say(t,kind=''){statusEl.textContent=t;statusEl.className=kind?`status-${kind}`:''}
-async function interpret(){say('正在理解你的描述…','busy');try{const r=await fetch('/api/interpret',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:interest.value})});const x=await r.json();selection=x.topics||[];chips.innerHTML=selection.map(v=>`<span class="chip">${v.label}</span>`).join('')||'<span class="chip muted">通用公开信息</span>';note.textContent=x.excluded?.length?`已排除：${x.excluded.join('、')}`:'没有发现明确排除项。专业专题只有在你主动提到时才会加入。';recognition.classList.add('show');start.disabled=false;say('已理解你的关注方向，可以开始了。','ok');}catch(e){say('识别失败，请再试一次。','error');}}
+async function interpret(){if(!interest.value.trim()){say('请先写下你想看的领域。','error');recognition.classList.remove('show');start.disabled=true;return;}say('正在理解你的描述…','busy');try{const r=await fetch('/api/interpret',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:interest.value})});const x=await r.json();selection=x.topics||[];chips.innerHTML=selection.map(v=>`<span class="chip">${v.label}</span>`).join('')||'<span class="chip muted">没有识别到明确领域</span>';note.textContent=x.excluded?.length?`已排除：${x.excluded.join('、')}`:'没有发现明确排除项。专业专题只有在你主动提到时才会加入。';recognition.classList.add('show');start.disabled=!selection.length;say(selection.length?'已理解你的关注方向，可以开始了。':'没有识别到明确领域，请换一种说法。',selection.length?'ok':'error');}catch(e){say('识别失败，请再试一次。','error');}}
 async function run(){if(!selection.length)await interpret();start.disabled=true;recognize.disabled=true;reader.disabled=true;say('正在检查环境，然后采集信息并生成阅读站。第一次可能需要几分钟，请不要关闭页面。','busy');output.textContent='';try{const r=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'start',topics:selection.map(v=>v.id)})});const x=await r.json();output.textContent=x.output||x.error||'完成';if(x.ok){say('已完成。现在可以打开阅读站了。','ok');reader.disabled=false;}else say('中途遇到问题，请展开“进阶信息”查看原因。','error');}catch(e){output.textContent=String(e);say('操作失败，请展开“进阶信息”查看原因。','error');}finally{start.disabled=false;recognize.disabled=false;}}
-recognize.addEventListener('click',interpret);start.addEventListener('click',run);reader.addEventListener('click',()=>window.open('/reader/','_blank'));interpret();
+recognize.addEventListener('click',interpret);start.addEventListener('click',run);reader.addEventListener('click',()=>window.open('/reader/','_blank'));
 </script></body></html>"""
 
 
@@ -111,7 +111,7 @@ def _python() -> str:
 def interpret(text: str) -> dict[str, object]:
     raw = (text or "").strip().lower()
     if not raw:
-        raw = "全球新闻、ai、科学、网络安全和开源项目"
+        return {"topics": [], "excluded": [], "text": text}
     negative_markers = ["不要", "不看", "排除", "不需要", "别看", "without", "exclude"]
     excluded: list[str] = []
     topics: list[dict[str, object]] = []
@@ -146,10 +146,10 @@ def run_command(command: list[str]) -> tuple[bool, str]:
     return proc.returncode == 0, (proc.stdout or "").strip()
 
 
-def run_pipeline(topic_ids: list[str]) -> dict[str, object]:
+def run_pipeline(topic_ids: list[str], progress=None) -> dict[str, object]:
     selected = [tid for tid in topic_ids if tid in TOPIC_RULES]
     if not selected:
-        selected = ["world", "ai"]
+        return {"ok": False, "output": "请先写下你想看的领域，再开始采集。"}
     categories: list[str] = []
     special_modules: list[str] = []
     for tid in selected:
@@ -170,6 +170,8 @@ def run_pipeline(topic_ids: list[str]) -> dict[str, object]:
         commands.append((f"刷新{TOPIC_RULES[next(k for k,v in TOPIC_RULES.items() if v.get('special') == module)]['label']}专题", ["specials_ops.py", "fetch", "--module", module]))
     commands.append(("生成阅读站", ["build_site.py"]))
     for label, command in commands:
+        if progress:
+            progress(label)
         ok, output = run_command(command)
         steps.append(f"{'✓' if ok else '✗'} {label}\n{output}")
         if not ok:

@@ -36,3 +36,4 @@ python scripts/evidence_orbit.py doctor
 模型配置是可选的。没有模型时，采集、校验、来源浏览和静态站点仍然可以使用。配置模型后，再运行 `python radar_llm_writer.py patrol-and-brief` 生成中文早报。
 
 
+
