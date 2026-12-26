@@ -22,6 +22,46 @@ def row(title, number=0, **extra):
 
 
 class SearchQualityTests(unittest.TestCase):
+    def test_explicit_version_applies_to_news_and_project_feeds(self):
+        topic = "Python 3.13 版本更新"
+        for channel in ("Bing 新闻", "Google 新闻", "Python 博客", "Python 发布"):
+            for version in ("3.13", "3.13.2", "3.13rc1", "v3.13.0"):
+                with self.subTest(channel=channel, version=version):
+                    self.assertTrue(b.relevance(row(f"Python {version} 发布", channel=channel), topic, "Python"))
+            for version in ("3.12.1", "3.130", "13.13", "1.3.13", ""):
+                with self.subTest(channel=channel, version=version):
+                    self.assertFalse(b.relevance(row(f"Python {version} 发布", channel=channel), topic, "Python"))
+        self.assertFalse(b.relevance(row("Python 入门指南"), "Python 3.13", "Python"))
+        self.assertFalse(b.relevance(row("其他软件 3.13 发布"), "Python 3.13", "Python"))
+        self.assertFalse(b.relevance(row("VS Code 1.80 更新"), "VS Code 1.95 版本", "VS Code"))
+        for name in ("uv", "Transformers"):
+            topic = f"{name} 1.20 版本发布"
+            self.assertIn((name + " 发布", ""), providers.routes(topic))
+            self.assertFalse(b.relevance(row(f"{name} 1.2 发布"), topic, name))
+            self.assertTrue(b.relevance(row(f"{name} v1.20.1 已发布"), topic, name))
+        self.assertNotIn("Hugging Face", dict(providers.routes("Hugging Face Transformers 4.55 更新")))
+        self.assertTrue(b.relevance(row("Python v3.13 已发布"), "Python 3.13", "Python"))
+        self.assertEqual(providers.routes("Python 3.13", kind="开源项目"), [("GitHub", "Python 3.13")])
+        self.assertEqual(providers.translation("Ollama v0.6.1 更新"), "Ollama v0.6.1")
+        self.assertTrue(b.relevance(row("Python 维护通知", excerpt="3.13.1 修复多个问题"), "Python 3.13", "Python"))
+        self.assertTrue(b.relevance(row("Python 新版发布"), "Python 版本更新", "Python"))
+        self.assertTrue(b.relevance(row("城市自行车活动"), "城市骑行", ""))
+        self.assertTrue(b.relevance(row("多个开源语言模型落地"), "开源大模型", "open source LLM"))
+
+    def test_generic_fragments_do_not_stand_in_for_a_whole_subject(self):
+        for topic, other, relevant in [
+            ("量子计算", "云计算峰会开幕", "量子计算新进展"),
+            ("图神经网络", "社交网络引发关注", "Graph neural network training"),
+            ("大语言模型", "模型玩具新品发布", "European LLM research"),
+            ("Python 机器学习", "Python 入门教程", "Machine learning with Python"),
+            ("全球经济", "国内经济数据", "世界经济走向"),
+            ("开源大模型", "开源工具模型外观设计", "多个开源语言模型落地"),
+            ("量子计算论文", "云计算研究论文", "量子计算研究论文"),
+        ]:
+            with self.subTest(topic=topic):
+                self.assertFalse(b.relevance(row(other), topic, providers.translation(topic)))
+                self.assertTrue(b.relevance(row(relevant), topic, providers.translation(topic)))
+
     def test_names_and_quotes(self):
         self.assertEqual(
             b.parse_request("呼和浩特的音乐节和颐和园展览")[0], ["呼和浩特的音乐节", "颐和园展览"]

@@ -501,10 +501,58 @@ def keywords(query):
             yield from (word[i : i + 2] for i in range(len(word) - 1))
 
 
-def relevance(row, topic, alt):
+_FILLER = frozenset(
+    "最新 发布 进展 论文 研究 相关 新闻 开源 近期 recent new open source the of and for research".split()
+)
+
+
+@dataclass(frozen=True)
+class _SearchTerms:
+    phrases: tuple[tuple[str, frozenset[str]], ...]
+    names: tuple[str, ...]
+    version_query: bool
+    versions: tuple[str, ...]
+    projects: tuple[str, ...]
+    known_subject: bool
+
+
+def _search_terms(topic, alt):
+    phrases = []
+    for query in dict.fromkeys(filter(None, (topic, alt, providers.translation(topic) if alt else ""))):
+        words = frozenset(keywords(query))
+        phrases.append((query, words - _FILLER or words))
+    names = ()
+    if re.search(r"[\u3400-\u9fff]", topic):
+        names = tuple(re.findall(r"[A-Za-z][A-Za-z0-9.+#-]{1,}", topic))
+    versions = tuple(providers.VERSION.findall(topic))
+    projects = tuple(
+        label for label, (pattern, _) in providers.RELEASES.items()
+        if versions and re.search(pattern, topic, re.IGNORECASE)
+    )
+    subject = re.sub(r"(?:学术论文|论文|研究进展|最新进展|相关研究|开源项目)$", "", topic)
+    return _SearchTerms(tuple(phrases), names, providers.version_query(topic), versions, projects,
+                        subject in providers.ALIASES)
+
+
+def relevance(row, topic, alt, *, terms=None):
+    terms = terms or _search_terms(topic, alt)
     title = row["title"].casefold()
     excerpt = row.get("excerpt", "").casefold()
     body = title + " " + excerpt
+    channel = row.get("channel", "")
+    if terms.projects:
+        # A specific release line also constrains news, not just the project's Atom feed.
+        found = providers.VERSION.findall(title)
+        if not found and channel not in providers.RELEASES:
+            found = providers.VERSION.findall(excerpt)
+        if not any(v == want or v.startswith(want + ".") for v in found for want in terms.versions):
+            return 0
+        if channel not in terms.projects and not any(
+            contains(body, label.removesuffix(" 发布"))
+            or re.search(providers.RELEASES[label][0], body, re.IGNORECASE)
+            for label in terms.projects
+        ):
+            return 0
     if not intent.local_match(topic, body):
         return 0
     if "固态电池" in topic and not re.search(
@@ -520,7 +568,6 @@ def relevance(row, topic, alt):
         r"语音识别|语音转文|speech[-_ ](?:to[-_ ]text|recognition)|\basr\b", body
     ):
         return 0
-    channel = row.get("channel", "")
     if channel in providers.SPECIAL_FEEDS and topic.casefold() in (
         channel.casefold(),
         channel.split(" ")[0].casefold(),
@@ -534,13 +581,10 @@ def relevance(row, topic, alt):
         "发布|更新|版本|发行|release|version|update", topic, re.IGNORECASE
     ):
         project = channel.removesuffix(" 发布")
-        requested = re.search(r"(?<!\d)\d+(?:\.\d+)+", topic)
-        if requested and not re.search(r"(?<!\d)" + re.escape(requested[0]) + r"(?!\d)", title):
-            return 0
         if project.casefold().replace(" ", "") in topic.casefold().replace(" ", ""):
             return 1
     if (
-        providers.version_query(topic)
+        terms.version_query
         and channel not in providers.RELEASES
         and not re.search(
             r"版本|发布|更新|升级|发行|停止支持|停止维护|预览版|正式版|测试版|上线|修复|releases?|changelog|version|update|upgrade|end.of.life|support ends|now available|are out|v?\d+\.\d+",
@@ -575,12 +619,18 @@ def relevance(row, topic, alt):
     if "展览" in topic and not re.search(r"展|博物馆|美术馆|exhibition", body):
         return 0
     # Free queries often contain an entity plus a generic noun. Keep the entity.
-    names = re.findall(r"[A-Za-z][A-Za-z0-9.+#-]{1,}", topic)
+    names = terms.names
     if channel == "GitHub" or channel in ("Crossref", "OpenAlex"):
         names = [n for n in names if n.casefold() not in ("github", "arxiv")]
-    if names and re.search(r"[\u3400-\u9fff]", topic) and not any(contains(body, n) for n in names):
+    if names and not terms.projects and not any(contains(body, n) for n in names):
         return 0
     score = 0
+    if terms.projects:
+        score = 0.65
+    if "全球经济" in topic and re.search(r"世界经济|world economy", body):
+        score = max(score, 0.65)
+    if "开源大模型" in topic and re.search(r"开源.{0,8}语言模型|open[ -]source.{0,20}language models?", body):
+        score = max(score, 0.65)
     # A multi-word place name does not by itself satisfy the user's subject.
     if intent.local_parts(topic) and any(term in topic for term in intent.ACTIVITIES):
         score = 0.38
@@ -588,32 +638,10 @@ def relevance(row, topic, alt):
         score = max(score, 0.52)
     if channel == "GitHub" and "数据分析" in topic and re.search(r"data[ _-]analysis", body):
         score = max(score, 0.85)
-    ignore = {
-        "最新",
-        "发布",
-        "进展",
-        "论文",
-        "研究",
-        "相关",
-        "新闻",
-        "开源",
-        "近期",
-        "recent",
-        "new",
-        "open",
-        "source",
-        "the",
-        "of",
-        "and",
-        "for",
-        "research",
-    }
-    for query in dict.fromkeys(filter(None, (topic, alt, providers.translation(topic) if alt else ""))):
+    for query, words in terms.phrases:
         if contains(title, query):
             score = max(score, 1)
             continue
-        words = set(keywords(query))
-        words = words - ignore or words
         if not words:
             continue
         hits = {w for w in words if contains(title, w)}
@@ -638,6 +666,9 @@ def relevance(row, topic, alt):
             continue
         if len(words) >= 5 and len(hits | extra) < 2:
             continue
+        # A broad fragment such as “计算” in “云计算” cannot stand in for “量子计算”.
+        if len(words) >= 3 and len(hits | extra) < 2 and query == topic and (terms.known_subject or names):
+            continue
         score = max(score, (len(hits) + 0.55 * len(extra)) / len(words))
     return score
 
@@ -655,6 +686,7 @@ def publisher(source):
 
 def select(items, topic, excluded, seen, *, days=30, english="", now=None, filters=None, baseline=None):
     filters = filters or intent.Filters()
+    terms = _search_terms(topic, english)
     now = time.time() if now is None else now
     blocked = list(excluded)
     for term in excluded:
@@ -691,7 +723,7 @@ def select(items, topic, excluded, seen, *, days=30, english="", now=None, filte
             continue
         if any(contains(title + " " + row["source"], t) for t in blocked):
             continue
-        rel = relevance(row, topic, english)
+        rel = relevance(row, topic, english, terms=terms)
         if not rel:
             continue
         if (
@@ -757,7 +789,7 @@ def select(items, topic, excluded, seen, *, days=30, english="", now=None, filte
             source = row["title"].split("/", 1)[0].casefold()
         keys_for_row = list(history.identities(row["title"], row["url"]))
         key = keys_for_row[0].removeprefix("title:") if keys_for_row else ""
-        cap = 4 if row.get("channel") in providers.RELEASES and providers.version_query(topic) else 2
+        cap = 4 if row.get("channel") in providers.RELEASES and terms.version_query else 2
         if not key or not seen.isdisjoint(keys_for_row) or counts[source] >= cap:
             continue
         if any(history.similar(key, prev) for prev in keys):
@@ -921,10 +953,14 @@ def generate(
             cancel.check()
             if finished.is_set() or time.monotonic() >= deadline:
                 raise TimeoutError()
-            return (fetch or download)(*args)
+            rows = (fetch or download)(*args)
+            if time.monotonic() > deadline:
+                raise TimeoutError()
+            return rows
 
         pool = concurrent.futures.ThreadPoolExecutor(max_workers=6)
         pending = {}
+        results = {}
         finished = threading.Event()
         deadline = time.monotonic() + (RETRY_SECONDS if retry else SEARCH_SECONDS)
         try:
@@ -937,36 +973,38 @@ def generate(
                 cancel.check()
                 budget = deadline - time.monotonic()
                 if budget <= 0:
-                    break
-                ready, _ = concurrent.futures.wait(
-                    remaining, timeout=min(budget, 0.15), return_when=concurrent.futures.FIRST_COMPLETED
-                )
-                if not ready:
-                    continue
-                task = ready.pop()
-                remaining.remove(task)
-                i += 1
-                name, q = pending[task]
-                try:
-                    rows = task.result()
-                    for topic in jobs[name, q]:
-                        gathered[topic].extend(dict(row, channel=name) for row in rows)
-                    detail = f"{name} · {q or '公开订阅'} · 收到 {len(rows)} 条"
-                    if isinstance(rows, FeedRows):
-                        detail += (
-                            " · 刷新失败，使用半小时内的订阅" if rows.stale else " · 复用三分钟内的订阅"
-                        )
-                        if rows.stale:
-                            failed += 1
-                except Exception as exc:  # noqa: BLE001 - isolate remote failures, never echo response bodies
-                    failed += 1
-                    detail = f"{name} · {type(exc).__name__} {getattr(exc, 'code', '')}"
-                logs.append(detail)
-                progress(
-                    start + (end - start) * i // len(pending),
-                    f"正在查找资料…  {i}/{len(pending)}",
-                    detail,
-                )
+                    # A progress callback can run past the deadline while other jobs finish on time.
+                    ready = {task for task in remaining if task.done()}
+                    remaining -= ready
+                    if not ready:
+                        break
+                else:
+                    ready, remaining = concurrent.futures.wait(
+                        remaining, timeout=min(budget, 0.15), return_when=concurrent.futures.FIRST_COMPLETED
+                    )
+                for task in ready:
+                    cancel.check()
+                    i += 1
+                    name, q = pending[task]
+                    try:
+                        rows = task.result()
+                        results[name, q] = [dict(row, channel=name) for row in rows]
+                        detail = f"{name} · {q or '公开订阅'} · 收到 {len(rows)} 条"
+                        if isinstance(rows, FeedRows):
+                            detail += (
+                                " · 刷新失败，使用半小时内的订阅" if rows.stale else " · 复用三分钟内的订阅"
+                            )
+                            if rows.stale:
+                                failed += 1
+                    except Exception as exc:  # noqa: BLE001 - isolate remote failures, never echo response bodies
+                        failed += 1
+                        detail = f"{name} · {type(exc).__name__} {getattr(exc, 'code', '')}"
+                    logs.append(detail)
+                    progress(
+                        start + (end - start) * i // len(pending),
+                        f"正在查找资料…  {i}/{len(pending)}",
+                        detail,
+                    )
             for task in remaining:
                 failed += 1
                 name, _ = pending[task]
@@ -977,33 +1015,41 @@ def generate(
             finished.set()
             # Ignore late responses. Never let abandoned work write a report.
             pool.shutdown(wait=False, cancel_futures=True)
+        # The stable ranking tie-breaker is configured route order, not response speed.
+        for topic, routes in per_topic.items():
+            for job in routes:
+                gathered[topic].extend(results.get(job, ()))
         return gathered, failed, len(jobs)
 
     progress(12, "正在查找相关资料…", "、".join(queries))
     gathered, failed, total = gather(queries, 12, 68)
     progress(70, "正在筛选和去重…", "")
 
+    alternatives = {topic: query or providers.translation(topic) for topic, query in queries.items()}
+
     def choose(topic, rows, seen):
+        cancel.check()
         return select(
             rows,
             topic,
             excluded,
             seen,
             days=days,
-            english=queries.get(topic) or providers.translation(topic),
+            english=alternatives[topic],
             filters=filters,
             baseline=baseline,
         )
 
+    shortlist = {topic: choose(topic, rows, set()) for topic, rows in gathered.items()}
     if filters.kind in ("", "资讯") and failed < total:
         more_queries = {}
-        for topic, rows in gathered.items():
+        for topic, rows in shortlist.items():
             alternative = intent.local_query(topic)
             if (
                 alternative
                 and alternative != topic
                 and alternative != queries[topic]
-                and len(choose(topic, rows, set())) < 3
+                and len(rows) < 3
             ):
                 more_queries[topic] = alternative
         if more_queries:
@@ -1011,19 +1057,22 @@ def generate(
             failed += errors
             total += requests
             for topic, rows in extra.items():
-                gathered[topic].extend(rows)
+                if rows:
+                    gathered[topic].extend(rows)
+                    shortlist[topic] = choose(topic, gathered[topic], set())
     # Compare the eligible shortlists, not all network results. Give each duplicate
     # to its best match. Break ties in favor of the topic with fewer alternatives.
-    shortlist = {topic: choose(topic, rows, set()) for topic, rows in gathered.items()}
     groups = shortlist
     if len(gathered) > 1:
         contenders = []
         for topic, rows in shortlist.items():
+            terms = _search_terms(topic, alternatives[topic])
+            specificity = len(set(keywords(topic)))
             for row in rows:
                 score = (
-                    relevance(row, topic, queries[topic] or providers.translation(topic)),
+                    relevance(row, topic, alternatives[topic], terms=terms),
                     -len(rows),
-                    len(set(keywords(topic))),
+                    specificity,
                 )
                 contenders.append((score, topic, row))
         reserved = {}

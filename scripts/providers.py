@@ -64,12 +64,15 @@ RELEASES = {
     "pandas 发布": (r"(?<![a-z])pandas(?![a-z])", "pandas-dev/pandas"),
     "Ollama 发布": (r"ollama", "ollama/ollama"),
     "Transformers 发布": (
-        r"hugging ?face transformers|transformers\s*(?:库|版本|更新|发布|release)",
+        r"hugging ?face transformers|(?<![a-z])transformers\s*(?:库|版本|更新|发布|release|v?\d+\.\d+)",
         "huggingface/transformers",
     ),
     "Godot 发布": (r"godot", "godotengine/godot"),
     "Blender 发布": (r"blender", "blender/blender"),
-    "uv 发布": (r"python.{0,12}uv|uv.{0,10}python|uv\s*(?:包管理器|版本|发布|更新)", "astral-sh/uv"),
+    "uv 发布": (
+        r"python.{0,12}uv|uv.{0,10}python|(?<![a-z])uv\s*(?:包管理器|版本|发布|更新|release|v?\d+\.\d+)",
+        "astral-sh/uv",
+    ),
 }
 SPECIAL_FEEDS = {
     "Rust 博客": (r"(?<![a-z])rust(?![a-z])|cargo|crates\.io", "https://blog.rust-lang.org/feed.xml"),
@@ -185,6 +188,7 @@ MODELS = r"语音识别模型|语音合成模型|大模型|语言模型|语音�
 PAPERS = (
     r"论文|期刊|研究进展|学术|科研|文献|实验研究|预印本|\b(?:papers?|journals?|research|preprint|arxiv)\b"
 )
+VERSION = re.compile(r"(?<!\d)(?<!\d\.)\d+(?:\.\d+)+")
 
 
 def translation(topic):
@@ -192,6 +196,10 @@ def translation(topic):
         return "Rust compiler"
     names = re.findall(r"[a-zA-Z][a-zA-Z0-9.+#-]*", topic)
     names = [n for n in names if n.lower() not in {"github", "arxiv"}]
+    # Preserve a separately written release line in translated repository/news searches.
+    if names and VERSION.search(topic) and any(re.search(p, topic, re.I) for p, _ in RELEASES.values()):
+        included = set(VERSION.findall(" ".join(names)))
+        names.extend(v for v in dict.fromkeys(VERSION.findall(topic)) if v not in included)
     # Prefer the most specific complete phrase, even in mixed-language queries.
     # Generic cultural terms do not stand in for the title, artist or place requested.
     phrase = max(
@@ -219,6 +227,7 @@ def routes(topic, english="", *, kind="", language=""):
     """Restrict upstream requests as well as results when an explicit type is requested."""
     alt = english or translation(topic)
     combined = topic + " " + alt
+    release = version_query(topic)
     jobs = [] if kind and kind != "资讯" else [(name, topic) for name in NEWS]
     news_alt = alt if language == "英文" else english
     if jobs and news_alt and language != "中文" and news_alt.casefold() != topic.casefold():
@@ -228,7 +237,7 @@ def routes(topic, english="", *, kind="", language=""):
         if language == "中文" and re.search(r"[\u3400-\u9fff]", topic):
             query = re.sub("论文|期刊|学术|文献|研究进展", "", topic).strip() or topic
         jobs.extend((name, query) for name in ("OpenAlex", "Crossref"))
-    if kind == "模型" or (not kind and re.search(MODELS, combined, re.IGNORECASE)):
+    if kind == "模型" or (not kind and not release and re.search(MODELS, combined, re.IGNORECASE)):
         model = re.search(
             r"(?<![a-z])(?:qwen|llama|deepseek|gemma|mistral|whisper|glm)[\w.-]*",
             combined,
@@ -248,7 +257,7 @@ def routes(topic, english="", *, kind="", language=""):
                 )
             )
     if kind == "开源项目" or (
-        not kind and not version_query(topic) and re.search(TECH, combined, re.IGNORECASE)
+        not kind and not release and re.search(TECH, combined, re.IGNORECASE)
     ):
         tech_query = re.sub(
             r"\b(?:recent|new|latest|advances|open[- ]source)\b", "", alt, flags=re.IGNORECASE
