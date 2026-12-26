@@ -9,12 +9,17 @@ import urllib.parse as url
 from dataclasses import dataclass
 from datetime import datetime
 from difflib import SequenceMatcher
+from functools import cached_property
 from pathlib import Path
 
 REPORT = re.compile(r"(\d{8}-\d{6})-\d{6}\.html")
 ARTICLE = re.compile(r'<article(?: [^>]*)?><a [^>]*href="([^"]+)"[^>]*>(.*?)</a>', re.DOTALL)
 LABEL = re.compile(r"<(?:span|em)[^>]*>[^<]*</(?:span|em)>")
 TRACKING = {"fbclid", "gclid", "msclkid", "mc_cid", "mc_eid"}
+FACTS = re.compile(
+    r"\d+(?:_\d+)*|取消|暂停|恢复|延期|否认|辟谣|澄清|停运|重启|关闭|下架|开放|未|不|无|撤回|反转|证实|推迟|终止|上线|[+#]+"
+)
+MIN_REWRITE_LENGTH = 12
 
 
 def identities(title, link):
@@ -60,20 +65,39 @@ class Report:
     keys: frozenset[str]
     ai: bool
 
+    @cached_property
+    def _titles_by_facts(self):
+        # Only the selected report needs an index, not every report in the history dialog.
+        groups = {}
+        for key in self.keys:
+            if key.startswith("title:"):
+                title = key[6:]
+                if len(title) >= MIN_REWRITE_LENGTH:
+                    groups.setdefault(tuple(FACTS.findall(title)), []).append(title)
+        return groups
+
     def is_new(self, item):
         values = tuple(identities(item["title"], item["url"]))
         if not self.keys.isdisjoint(values):
             return False
         title = next((v[6:] for v in values if v.startswith("title:")), "")
-        return not any(similar(title, k[6:]) for k in self.keys if k.startswith("title:"))
+        if len(title) < MIN_REWRITE_LENGTH:
+            return True
+        candidates = self._titles_by_facts.get(tuple(FACTS.findall(title)), ())
+        return not any(_similar_wording(title, prior) for prior in candidates)
 
 
 def similar(a, b):
     """Only merge close rewrites with the same numbers and change-of-status words."""
-    if min(len(a), len(b)) < 12 or min(len(a), len(b)) < 0.78 * max(len(a), len(b)):
-        return False
-    facts = r"\d+(?:_\d+)*|取消|暂停|恢复|延期|否认|辟谣|澄清|停运|重启|关闭|下架|开放|未|不|无|撤回|反转|证实|推迟|终止|上线|[+#]+"
-    if re.findall(facts, a) != re.findall(facts, b):
+    return (
+        min(len(a), len(b)) >= MIN_REWRITE_LENGTH
+        and FACTS.findall(a) == FACTS.findall(b)
+        and _similar_wording(a, b)
+    )
+
+
+def _similar_wording(a, b):
+    if min(len(a), len(b)) < 0.78 * max(len(a), len(b)):
         return False
     if not set(a[:6]).intersection(b[:6]):
         return False

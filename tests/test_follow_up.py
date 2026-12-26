@@ -144,6 +144,20 @@ class HistoryTests(unittest.TestCase):
             self.assertTrue(prior.is_new(item("城市地铁北延线周五暂停试运行", 3)))
             self.assertTrue(prior.is_new(item("城市地铁北延线周五正式开始试运行后暂停", 4)))
 
+    def test_follow_up_only_compares_rewrites_with_matching_facts(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "20260601-113000-000001.html"
+            rows = [item(f"城市地铁{n}号线周五正式开始试运行", n) for n in range(1, 13)]
+            path.write_text(b.page({"地铁": rows}), encoding="utf-8")
+            prior = history.inspect(path)
+            with patch.object(history, "_similar_wording", wraps=history._similar_wording) as compare:
+                self.assertFalse(prior.is_new(item("城市地铁3号线于周五正式开始试运行", 30)))
+                self.assertTrue(prior.is_new(item("城市地铁13号线周五正式开始试运行", 31)))
+                self.assertTrue(prior.is_new(item("城市地铁3号线周五暂停试运行", 32)))
+                # The same URL still takes precedence over an entirely different headline.
+                self.assertFalse(prior.is_new(item("另一则消息", 1)))
+                self.assertEqual(compare.call_count, 1)
+
     def test_versions_and_numbers(self):
         rows = [item("公开工具正式版本 v1.12 发布", 1), item("公开工具正式版本 v11.2 发布", 2)]
         self.assertEqual(len(b.select(rows, "公开工具", [], set())), 2)
