@@ -20,6 +20,9 @@ FACTS = re.compile(
     r"\d+(?:_\d+)*|取消|暂停|恢复|延期|否认|辟谣|澄清|停运|重启|关闭|下架|开放|未|不|无|撤回|反转|证实|推迟|终止|上线|[+#]+"
 )
 MIN_REWRITE_LENGTH = 12
+# All reader versions put the period in the summary, after <h1>. A title may itself
+# contain a phrase like "近 7 天" and must never override the selected time window.
+REPORT_DAYS = re.compile(r'(?:<div class="summary"><div(?: class="stats"><span)?>|</h1><p>)近 (\d{1,2}) 天')
 
 
 def identities(title, link):
@@ -56,12 +59,21 @@ def identities(title, link):
 
 
 @dataclass(frozen=True)
-class Report:
+class _Header:
     path: Path
     when: str
     topics: tuple[str, ...]
     count: int
     days: int
+
+
+@dataclass(frozen=True)
+class Summary(_Header):
+    ai: bool
+
+
+@dataclass(frozen=True)
+class Report(_Header):
     keys: frozenset[str]
     ai: bool
 
@@ -105,7 +117,7 @@ def _similar_wording(a, b):
     return ratio.quick_ratio() >= 0.92 and ratio.ratio() >= 0.92
 
 
-def inspect(path):
+def inspect(path, *, summary_only=False):
     """Only recognize our own bounded, timestamp-named documents. Ignore unrelated files."""
     match = REPORT.fullmatch(path.name)
     if not match:
@@ -115,34 +127,42 @@ def inspect(path):
         if path.is_symlink() or not path.is_file() or path.stat().st_size > 2_000_000:
             return None
         with path.open("rb") as f:
-            data = f.read(2_000_001).decode("utf-8")
-        if len(data) > 2_000_000 or "证据轨道" not in data[:1200]:
+            raw = f.read(2_000_001)
+        if len(raw) > 2_000_000:
+            return None
+        data = raw.decode("utf-8")
+        if "证据轨道" not in data[:1200]:
             return None
         topics = tuple(
             html.unescape(t) for t in re.findall(r'<section id="t\d+"><h2>([^<]{1,400})</h2>', data)
         )
-        articles = ARTICLE.findall(data)
-        if not 1 <= len(topics) <= 6 or not 1 <= len(articles) <= 72:
+        if not 1 <= len(topics) <= 6:
             return None
+        # A listing needs the count, not thousands of normalized headlines and links.
+        count = 0
         keys = set()
-        for link, title in articles:
-            keys.update(identities(html.unescape(LABEL.sub("", title).strip()), html.unescape(link)))
-        days = re.search(r"近 (\d{1,2}) 天", data.partition("<body")[2][:4000])
-        return Report(
-            path,
-            when,
-            topics,
-            len(articles),
-            int(days[1]) if days else 30,
-            frozenset(keys),
-            "<aside>" in data,
-        )
+        for article in ARTICLE.finditer(data):
+            count += 1
+            if count > 72:
+                return None
+            if not summary_only:
+                link, title = article.groups()
+                keys.update(identities(html.unescape(LABEL.sub("", title).strip()), html.unescape(link)))
+        if not count:
+            return None
+        days = REPORT_DAYS.search(data)
+        period = int(days[1]) if days else 30
+        fields = (path, when, topics, count, period if 1 <= period <= 90 else 30)
+        ai = "<aside>" in data
+        if summary_only:
+            return Summary(*fields, ai)
+        return Report(*fields, frozenset(keys), ai)
     except (OSError, ValueError):
         return None
 
 
-def reports(folder):
+def reports(folder, *, summaries_only=False):
     for path in sorted(folder.glob("*.html"), reverse=True):
-        report = inspect(path)
+        report = inspect(path, summary_only=summaries_only)
         if report:
             yield report

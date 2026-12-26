@@ -103,6 +103,44 @@ class RequestTests(unittest.TestCase):
 
 
 class HistoryTests(unittest.TestCase):
+    def test_title_cannot_change_the_report_period(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "20260601-113000-000001.html"
+            for title in ("近 7 天的上海", "近 99 天", "近 00 天"):
+                with self.subTest(title=title):
+                    path.write_text(b.page({title: [item(title)]}, days=14), encoding="utf-8")
+                    self.assertEqual(history.inspect(path).days, 14)
+                    self.assertEqual(history.inspect(path, summary_only=True).days, 14)
+
+            for summary, expected in (
+                ('<div class="summary"><div>近 3 天　·　<b>1</b> 条资料</div></div>', 3),
+                ("<p>近 90 天　·　1 条资料</p>", 90),
+                ("<p>近 99 天　·　1 条资料</p>", 30),
+            ):
+                path.write_text(
+                    '<title>证据轨道</title><body><h1>我的专题简报</h1>' + summary
+                    + '<section id="t1"><h2>茶园</h2><article><a href="https://example.org/a">茶园</a></article></section>',
+                    encoding="utf-8",
+                )
+                self.assertEqual(history.inspect(path).days, expected)
+
+    def test_history_listing_defers_comparison_keys_until_follow_up(self):
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)
+            path = folder / "20260601-113000-000001.html"
+            path.write_text(b.page({"茶园": [item("茶园采收季")]}, days=14), encoding="utf-8")
+            (folder / "20260601-113000-000002.html").write_text(
+                b.page({"不应出现": [item("无效", n) for n in range(73)]}), encoding="utf-8"
+            )
+            with patch.object(history, "identities", wraps=history.identities) as identities:
+                listing, = history.reports(folder, summaries_only=True)
+                identities.assert_not_called()
+                self.assertEqual((listing.topics, listing.days, listing.count), (("茶园",), 14, 1))
+                self.assertFalse(hasattr(listing, "keys"))
+                prior = history.inspect(listing.path)
+                self.assertEqual(identities.call_count, 1)
+                self.assertFalse(prior.is_new(item("茶园采收季")))
+
     def test_follow_up_keeps_literal_titles_and_does_not_add_filters(self):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "20260601-113000-000001.html"

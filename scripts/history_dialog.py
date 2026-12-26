@@ -19,6 +19,8 @@ class HistoryDialog:
     def __init__(self, app, open_file):
         self.app, self.open_file = app, open_file
         self.items = {}
+        self.search_text = {}
+        self.scanning = True
         self.pending = queue.Queue()
         self.stop = threading.Event()
         w = self.window = tk.Toplevel(app.root)
@@ -105,7 +107,7 @@ class HistoryDialog:
 
     def scan(self):
         try:
-            for report in history.reports(self.app.folder):
+            for report in history.reports(self.app.folder, summaries_only=True):
                 if self.stop.is_set():
                     return
                 self.pending.put(report)
@@ -115,42 +117,56 @@ class HistoryDialog:
             self.pending.put(None)
 
     def poll(self):
-        changed = False
-        for _ in range(100):
+        term = self.term.get().strip().casefold()
+        first = None
+        for _ in range(200):
             try:
                 report = self.pending.get_nowait()
             except queue.Empty:
                 break
             if isinstance(report, str):
+                self.scanning = False
                 self.info.configure(text=report)
                 return
             if report is None:
-                self.render()
-                return
-            self.items[report.path.name] = report
-            changed = True
-        if changed:
-            self.render()
-        self.timer = self.window.after(80, self.poll)
+                self.scanning = False
+                break
+            key = report.path.name
+            title = "、".join(report.topics)
+            self.items[key] = report
+            self.search_text[key] = (title + " " + report.when).casefold()
+            self.tree.insert("", "end", iid=key, values=(title, report.when, report.count))
+            if term not in self.search_text[key]:
+                self.tree.detach(key)
+            elif first is None:
+                first = key
+        if first and not self.selected():
+            self.select(first)
+        if first or not self.scanning:
+            self.describe()
+        if self.scanning:
+            self.timer = self.window.after(15 if not self.pending.empty() else 60, self.poll)
 
     def selected(self):
         selected = self.tree.selection()
         return self.items.get(selected[0]) if selected else None
 
+    def select(self, key):
+        self.tree.selection_set(key)
+        self.tree.focus(key)
+        self.tree.see(key)
+
     def render(self):
         prior = self.selected()
-        self.tree.delete(*self.tree.get_children())
         term = self.term.get().strip().casefold()
-        for key, r in self.items.items():
-            title = "、".join(r.topics)
-            if term in (title + " " + r.when).casefold():
-                self.tree.insert("", "end", iid=key, values=(title, r.when, r.count))
-        rows = self.tree.get_children()
+        rows = [key for key, text in self.search_text.items() if term in text]
+        # Reattach existing rows in newest-first order instead of rebuilding every item.
+        self.tree.set_children("", *rows)
         if rows:
-            key = prior.path.name if prior and prior.path.name in rows else rows[0]
-            self.tree.selection_set(key)
-            self.tree.focus(key)
-            self.tree.see(key)
+            self.select(prior.path.name if prior and prior.path.name in rows else rows[0])
+        else:
+            self.tree.selection_set(())
+            self.tree.focus("")
         self.describe()
 
     def describe(self):
@@ -160,6 +176,8 @@ class HistoryDialog:
         if r:
             label = f"{'、'.join(r.topics)}   ·   近 {r.days} 天" + ("   ·   有摘要" if r.ai else "")
             self.info.configure(text=label[:90])
+        elif self.scanning:
+            self.info.configure(text="正在读取本机简报…")
         else:
             self.info.configure(
                 text="没有匹配的简报，换个关键词试试。" if self.items else "还没有可显示的简报。"
@@ -176,8 +194,15 @@ class HistoryDialog:
     def follow_up(self):
         r = self.selected()
         if r and not self.app.running:
+            report = history.inspect(r.path)
+            if not report:
+                self.info.configure(text="文件已移动或无法读取，请重新打开历史简报。")
+                return
+            if (report.topics, report.days, report.count, report.ai) != (r.topics, r.days, r.count, r.ai):
+                self.info.configure(text="简报内容已更改，请重新打开历史简报。")
+                return
             self.close()
-            self.app.follow_up(r)
+            self.app.follow_up(report)
 
     def close(self):
         self.stop.set()
