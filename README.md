@@ -56,6 +56,8 @@ AI 只看标题和短摘，可能写错，重要的事请点回原文核对。
 
 ## 想了解更多
 
+[历史简报与查更新优化说明](docs/OPTIMIZATIONS_ZH.md) · 含实测数据与复查方法，尚未随正式版发布。
+
 [Windows 版说明](docs/WINDOWS_APP.md) · [其他系统与源码运行](docs/QUICKSTART_ZH.md) · [资料从哪里来](docs/CHANNELS_ZH.md) · [系统结构](docs/ARCHITECTURE.md) · [字段说明](docs/DATA_MODEL.md) · [自己构建](docs/PUBLISH.md) · [参与贡献](CONTRIBUTING.md) · [安全说明](SECURITY.md)
 
 代码按 [MIT 许可证](LICENSE)开源。新闻、论文等内容归原作者所有，使用时请遵守[各自的条款](THIRD_PARTY_NOTICES.md)。
