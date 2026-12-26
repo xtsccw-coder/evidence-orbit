@@ -27,15 +27,24 @@
 
 「新增」以你选择的那一份简报为准，不等于刚刚发布。资料类型、语言、来源及排除词仍需重新填写，开始前请确认。
 
+## 多话题检索和指定版本
+
+- 例如搜「Python 3.13 版本更新」，新闻和项目订阅都检查版本号，保留 3.13.2，排除 3.12.1、3.130 和 1.3.13。标题没有版本号时，普通资料还会检查短摘。此规则针对程序已支持的八个版本发布项目，不保证覆盖任意软件。
+- 「量子计算」不再因为「云计算」也有“计算”两个字就命中。明确限定「论文」或「开源项目」时，仍保留原有类型限制。
+- 多个来源同时完成时，一次接纳所有按时返回的结果。进度提示慢不会把已经返回的资料误判为超时。评分、时间和链接都相同的条目，按预设来源次序选择，不受谁先返回影响。
+- 本地活动相关结果已经足够时，不再对同一批候选反复排序。[离线样例](../tools/benchmark_selection.py) 使用 6 个话题、600 条候选和 72 条历史记录。预热后 9 次中位数从 `c357ad8` 的 **36.66 ms** 降到 `ca2e63c` 的 **22.48 ms**。两版都选出相同的 72 条，计时包括生成和读回 HTML，不含联网等待。
+
 ## 怎样复查
 
 在带 Tk 的 Python 环境中，从源码目录运行：
 
 ```powershell
 python -B -X utf8 tools/benchmark_history.py --records 1000 --rounds 9
+python -B -X utf8 tools/benchmark_selection.py --rounds 9
 python -B -X utf8 -m unittest discover -s tests -p "test_*history*.py"
 python -B -X utf8 -m unittest discover -s tests -p test_follow_up.py
 python -B -X utf8 -m unittest discover -s tests -p test_scheduling.py
+python -B -X utf8 -m unittest discover -s tests -p test_search_quality.py
 python -B -X utf8 EvidenceOrbit.pyw --self-test
 ```
 
