@@ -15,9 +15,10 @@ import urllib.parse as url
 import urllib.request as http
 import xml.etree.ElementTree as ET
 from collections import Counter
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
-from itertools import zip_longest
+from itertools import count, zip_longest
 from pathlib import Path
 
 MAX_TOPICS = 6
@@ -275,11 +276,19 @@ class SearchRedirect(http.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+@dataclass(frozen=True)
+class _FeedEntry:
+    request_id: int
+    saved_at: float
+    rows: tuple[dict, ...]
+
+
 # Cache only the fixed public feeds, never query strings or model responses.
 FEED_TTL = 180
 FEED_GRACE = 1800
-_FEEDS = {}
+_FEEDS: dict[str, _FeedEntry] = {}
 _FEED_LOCK = threading.Lock()
+_FEED_REQUESTS = count()
 
 
 class FeedRows(list):
@@ -293,17 +302,24 @@ def download(provider, topic, days=30):
         return _request(provider, topic, days)
     with _FEED_LOCK:
         cached = _FEEDS.get(provider)
-    if cached and time.monotonic() - cached[0] < FEED_TTL:
-        return FeedRows(cached[1])
+        request_id = next(_FEED_REQUESTS)
+    if cached and time.monotonic() - cached.saved_at < FEED_TTL:
+        return FeedRows(cached.rows)
     try:
         rows = _request(provider, "", days)
     except (OSError, ValueError, ET.ParseError):
-        if cached and time.monotonic() - cached[0] < FEED_GRACE:
-            return FeedRows(cached[1], stale=True)
+        with _FEED_LOCK:
+            cached = _FEEDS.get(provider)
+        if cached and time.monotonic() - cached.saved_at < FEED_GRACE:
+            return FeedRows(cached.rows, stale=True)
         raise
     if rows:
+        entry = _FeedEntry(request_id, time.monotonic(), tuple(dict(r) for r in rows))
         with _FEED_LOCK:
-            _FEEDS[provider] = (time.monotonic(), tuple(dict(r) for r in rows))
+            # A cancelled search can finish after its replacement. Prefer the newer request.
+            latest = _FEEDS.get(provider)
+            if latest is None or latest.request_id < request_id:
+                _FEEDS[provider] = entry
     return rows
 
 

@@ -1,6 +1,8 @@
 import tempfile
+import threading
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 
@@ -46,12 +48,43 @@ class SchedulingTests(unittest.TestCase):
             self.assertEqual(list(b._FEEDS), ["NASA"])
 
     def test_stale_feed_expires(self):
-        with patch.object(b, "_FEEDS", {}), patch.object(b, "_request", side_effect=TimeoutError()):
-            b._FEEDS["NASA"] = (time.monotonic() - 240, [story("太空", 1)])
+        with (
+            patch.object(b, "_FEEDS", {}),
+            patch.object(b, "_request", side_effect=[[story("太空", 1)], TimeoutError(), TimeoutError()]),
+            patch.object(b.time, "monotonic", return_value=0) as clock,
+        ):
+            b.download("NASA", "")
+            clock.return_value = 240
             self.assertTrue(b.download("NASA", "").stale)
-            b._FEEDS["NASA"] = (time.monotonic() - 1900, [story("太空", 1)])
+            clock.return_value = 1900
             with self.assertRaises(TimeoutError):
                 b.download("NASA", "")
+
+    def test_late_feed_does_not_overwrite_newer_refresh(self):
+        waiting = threading.Event()
+        release = threading.Event()
+
+        def request(*args):
+            if waiting.is_set():
+                return [story("新订阅", 2)]
+            waiting.set()
+            self.assertTrue(release.wait(3))
+            return [story("旧订阅", 1)]
+
+        with (
+            patch.object(b, "_FEEDS", {}),
+            patch.object(b, "_request", side_effect=request) as fetch,
+            ThreadPoolExecutor(max_workers=1) as pool,
+        ):
+            slow = pool.submit(b.download, "NASA", "")
+            try:
+                self.assertTrue(waiting.wait(3))
+                self.assertEqual(b.download("NASA", "")[0]["title"], "新订阅")
+            finally:
+                release.set()
+            slow.result(timeout=3)
+            self.assertEqual(b.download("NASA", "")[0]["title"], "新订阅")
+            self.assertEqual(fetch.call_count, 2)
 
     def test_each_topic_gets_first_turn(self):
         order = []
