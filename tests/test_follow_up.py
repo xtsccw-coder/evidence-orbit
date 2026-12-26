@@ -1,7 +1,10 @@
+import errno
 import re
 import tempfile
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
@@ -103,6 +106,51 @@ class RequestTests(unittest.TestCase):
 
 
 class HistoryTests(unittest.TestCase):
+    def test_no_hardlink_drive_reserves_names_and_cleans_failed_writes(self):
+        with tempfile.TemporaryDirectory() as d:
+            src, dest = Path(d) / "temp", Path(d) / "report.html"
+            src.write_bytes(b"new")
+            dest.write_bytes(b"old")
+            with (
+                patch.object(b.os, "name", "posix"),
+                patch.object(b.os, "link", side_effect=OSError(errno.ENOTSUP, "unsupported")),
+            ):
+                with self.assertRaises(FileExistsError):
+                    b._publish_new(src, dest)
+                self.assertEqual(dest.read_bytes(), b"old")
+                dest.unlink()
+                with patch.object(b.os, "replace", side_effect=PermissionError()), self.assertRaises(PermissionError):
+                    b._publish_new(src, dest)
+                self.assertFalse(dest.exists())
+                b._publish_new(src, dest)
+                self.assertEqual(dest.read_bytes(), b"new")
+
+    def test_simultaneous_saves_never_replace_existing_reports(self):
+        class FrozenClock(datetime):
+            @classmethod
+            def now(cls):
+                return cls(2026, 6, 1, 11, 30, 0, 999999)
+
+        with (
+            tempfile.TemporaryDirectory() as d,
+            patch.object(b, "datetime", FrozenClock),
+            patch.object(b.time, "time_ns", return_value=999999),
+            ThreadPoolExecutor(max_workers=3) as pool,
+        ):
+            folder = Path(d)
+            previous = folder / "20260601-113000-999999.html"
+            previous.write_text("保留已有文件", encoding="utf-8")
+
+            def save(topic):
+                return b.generate(topic, folder=folder, fetch=lambda *args: [item(topic)])["path"]
+
+            topics = ["茶园", "古琴", "书展"]
+            paths = list(pool.map(save, topics))
+            self.assertEqual(previous.read_text(encoding="utf-8"), "保留已有文件")
+            self.assertEqual(len(set(paths)), 3)
+            self.assertEqual(set(folder.iterdir()), {previous, *paths})
+            self.assertEqual([history.inspect(p).topics for p in paths], [(t,) for t in topics])
+
     def test_title_cannot_change_the_report_period(self):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "20260601-113000-000001.html"

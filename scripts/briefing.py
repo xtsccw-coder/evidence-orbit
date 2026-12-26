@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import concurrent.futures
+import errno
 import html
 import ipaddress
 import os
@@ -16,7 +17,7 @@ import urllib.request as http
 import xml.etree.ElementTree as ET
 from collections import Counter
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from itertools import count, zip_longest
 from pathlib import Path
@@ -81,8 +82,28 @@ class RunControl:
     def publish(self, src, dest):
         with self.lock:
             self.check()
-            os.replace(src, dest)
+            _publish_new(src, dest)
             self.saved = True
+
+
+def _publish_new(src, dest):
+    """Publish a complete, closed staging file without replacing an existing report."""
+    if os.name == "nt":
+        os.rename(src, dest)  # Windows rename refuses to overwrite the destination.
+        return
+    try:
+        os.link(src, dest)  # The caller removes the staging name in its finally block.
+    except OSError as exc:
+        if exc.errno not in (errno.EPERM, errno.ENOTSUP, errno.ENOSYS):
+            raise
+        # Some removable drives lack hard links. Reserve the filename exclusively.
+        with dest.open("xb"):
+            pass
+        try:
+            os.replace(src, dest)
+        except OSError:
+            dest.unlink(missing_ok=True)
+            raise
 
 
 class UserError(Exception):
@@ -1048,13 +1069,19 @@ def generate(
     progress(94, "正在保存阅读页…", "")
     cancel.check()
     content = page(groups, notes=notes, days=days, notice=notice, baseline=baseline)
-    path = folder / (datetime.now().strftime("%Y%m%d-%H%M%S") + f"-{time.time_ns() % 1_000_000:06d}.html")
     staging = None
     try:
         with tempfile.NamedTemporaryFile("w", dir=folder, encoding="utf-8", delete=False) as tmp:
             staging = Path(tmp.name)
             tmp.write(content)
-        cancel.publish(staging, path)
+        timestamp = datetime.now()
+        while True:
+            path = folder / timestamp.strftime("%Y%m%d-%H%M%S-%f.html")
+            try:
+                cancel.publish(staging, path)
+                break
+            except FileExistsError:
+                timestamp += timedelta(microseconds=1)
     finally:
         if staging is not None:
             staging.unlink(missing_ok=True)
