@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from scripts import briefing as b
-from scripts import demo, history, providers
+from scripts import demo, history, intent, providers
 
 
 def item(title="云南咖啡", n=1, age=0):
@@ -103,6 +103,26 @@ class RequestTests(unittest.TestCase):
 
 
 class HistoryTests(unittest.TestCase):
+    def test_follow_up_keeps_literal_titles_and_does_not_add_filters(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "20260601-113000-000001.html"
+            for query in (
+                "“Rick and Morty”和颐和园",
+                "《过去十四天》",
+                "「甲、乙」、全球经济",
+                "“只看新闻”、茶园",
+                "茶园、“免费的”",
+                "「甲”和乙」、茶园",
+            ):
+                with self.subTest(query=query):
+                    topics, _ = b.parse_request(query)
+                    path.write_text(b.page({t: [item(t)] for t in topics}, days=7), encoding="utf-8")
+                    prior = history.inspect(path)
+                    restored = b.follow_up_text(prior.topics)
+                    self.assertEqual(b.interpret(restored), (topics, [], intent.Filters()))
+                    self.assertIsNone(b.time_request(restored)[1])
+            self.assertEqual(b.follow_up_text(("城市骑行", "茶园")), "城市骑行、茶园")
+
     def test_fresh_before_limits(self):
         old = [item("茶园旧闻" + str(n), n) for n in range(2)]
         added = item("茶园采收季", 5, age=12)

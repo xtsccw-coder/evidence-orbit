@@ -19,6 +19,7 @@ from scripts.briefing import (
     Cancelled,
     RunControl,
     UserError,
+    follow_up_text,
     generate,
     parse_request,
     reports_dir,
@@ -412,7 +413,7 @@ class App:
     def follow_up(self, report):
         self.input.edit_separator()
         self.input.delete("1.0", "end")
-        self.input.insert("1.0", "、".join(report.topics))
+        self.input.insert("1.0", follow_up_text(report.topics))
         self.input.edit_separator()
         self.input.edit_modified(True)
         self.changed()

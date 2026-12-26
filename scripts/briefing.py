@@ -232,6 +232,26 @@ def interpret(text):
     return positive, negative, filters
 
 
+def follow_up_text(topics):
+    """Rebuild an editable query without turning literal titles into search instructions."""
+    parts = []
+    for index, topic in enumerate(topics):
+        candidate = "、".join([*parts, topic])
+        try:
+            if interpret(candidate) == (list(topics[: index + 1]), [], intent.Filters()):
+                parts.append(topic)
+                continue
+        except UserError:
+            pass
+        # A title may itself contain a closing quote from another pair.
+        for left, right in ("“”", "「」", "《》", "『』", '""'):
+            if right not in topic:
+                topic = left + topic + right
+                break
+        parts.append(topic)
+    return "、".join(parts)
+
+
 def reports_dir():
     base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".local" / "share")
     return base / "EvidenceOrbit" / "Reports"
