@@ -2,7 +2,7 @@
 
 [返回首页](../README.md) · [使用说明](USAGE_ZH.md) · [Windows 版说明](WINDOWS_APP.md)
 
-以下是开发分支的改动。旧版生成的 HTML 简报可以继续使用，无需转换或导入数据库。
+以下改动已包含在 [证据轨道 v0.7.1](https://github.com/xtsccw-coder/evidence-orbit/releases/tag/v0.7.1) 中。旧版生成的 HTML 简报可以继续使用，无需转换或导入数据库。
 
 ## 打开历史更快
 

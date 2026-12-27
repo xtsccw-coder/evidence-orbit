@@ -56,7 +56,7 @@ AI 只看标题和短摘，可能写错，重要的事请点回原文核对。
 
 ## 想了解更多
 
-[历史简报与查更新优化说明](docs/OPTIMIZATIONS_ZH.md) · 含实测数据与复查方法，尚未随正式版发布。
+[v0.7.1 更新说明](https://github.com/xtsccw-coder/evidence-orbit/releases/tag/v0.7.1) · [历史简报与查更新的实测数据和复查方法](docs/OPTIMIZATIONS_ZH.md)
 
 [Windows 版说明](docs/WINDOWS_APP.md) · [其他系统与源码运行](docs/QUICKSTART_ZH.md) · [资料从哪里来](docs/CHANNELS_ZH.md) · [系统结构](docs/ARCHITECTURE.md) · [字段说明](docs/DATA_MODEL.md) · [自己构建](docs/PUBLISH.md) · [参与贡献](CONTRIBUTING.md) · [安全说明](SECURITY.md)
 

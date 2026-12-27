@@ -449,9 +449,9 @@ class App:
 
     def about(self):
         dialog = tk.Toplevel(self.root)
-        dialog.title("证据轨道 · 0.7.0")
+        dialog.title("证据轨道 · 0.7.1")
         dialog.configure(bg=PAPER)
-        self.label(dialog, "证据轨道  /  Evidence Orbit     0.7.0", 13, INK, True).pack(padx=20, pady=14)
+        self.label(dialog, "证据轨道  /  Evidence Orbit     0.7.1", 13, INK, True).pack(padx=20, pady=14)
         box = scrolledtext.ScrolledText(
             dialog,
             width=72,
